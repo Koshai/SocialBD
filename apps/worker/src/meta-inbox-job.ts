@@ -2,6 +2,7 @@ import {
   getInboxEventById,
   getReplyAgentForAccount,
   getReplyAgentWithAccountById,
+  loadPromotedWebsiteContext,
   replyToComment,
   resolveMessengerSendPageId,
   sendMessengerText,
@@ -51,6 +52,18 @@ export async function processMetaInboxJob(eventId: string) {
 
   await updateInboxEventStatus(eventId, { status: "processing" });
 
+  let websiteContext = "";
+  try {
+    websiteContext = await loadPromotedWebsiteContext({
+      providerAccountId: account.providerAccountId,
+      accessToken: account.accessToken,
+      platform: account.platform,
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Page website lookup failed.";
+    console.warn(`[worker] Page website context unavailable for ${eventId}: ${message}`);
+  }
+
   try {
     const replyText = await generateAgentReply({
       systemPrompt: agent.systemPrompt,
@@ -59,6 +72,7 @@ export async function processMetaInboxJob(eventId: string) {
       incomingText: incoming,
       channelName: account.displayName,
       eventType: event.eventType,
+      websiteContext,
     });
 
     if (event.eventType === "messenger") {

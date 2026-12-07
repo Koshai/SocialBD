@@ -5,6 +5,7 @@ type AgentReplyInput = {
   incomingText: string;
   channelName: string;
   eventType: string;
+  websiteContext?: string;
 };
 
 function getOpenAiConfig() {
@@ -50,6 +51,14 @@ Channel: ${input.channelName}
 Tone preference: ${input.tone}
 ${languageHint}
 ${surface}
+${
+  input.websiteContext
+    ? `Business website text from the page bio, description, or website field only:
+${input.websiteContext}
+
+Answer from this text when it covers the question. If it does not, say you will confirm with the business. Do not browse, quote, or recommend any website that is not in this text.`
+    : "No page website text was loaded. Do not invent product or policy details from other websites."
+}
 Reply with the message text only — no quotes or labels.`,
         },
         {

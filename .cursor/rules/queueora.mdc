@@ -1,0 +1,10 @@
+---
+description: QueueOra engineering governance
+alwaysApply: true
+---
+
+`AGENTS.md` is the only operational policy. Do not restate design, visual, or testing rules here.
+
+Read `AGENTS.md`, then `docs/SESSION_HANDOFF.md`, before any work. Local notes belong in gitignored `AGENTS.local.md`. Do not copy secrets into chat, commits, or the wiki.
+
+Do not start a backlog item, install dependencies, or change UI unless the handoff says that package is owner-approved.

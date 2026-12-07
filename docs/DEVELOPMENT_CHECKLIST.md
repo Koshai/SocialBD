@@ -1,0 +1,46 @@
+# Development checklist
+
+Check an item only when `docs/ACCEPTANCE.md` is satisfied. M0A does not check product features.
+
+## M0 — Baseline and governance
+
+### M0A — Discovery
+
+- [x] Baseline commit recorded: `main` `b860ec05a8bf3d1517b7bc12eb2d15e4fca344c4`
+- [x] Working tree had no uncommitted application changes at the start of M0A
+- [x] Environment inventory recorded in `docs/SESSION_HANDOFF.md`
+- [x] `pnpm install --frozen-lockfile` completed (already up to date, about 1.6s, exit 0)
+- [x] `pnpm typecheck` exit 0, about 5.9s
+- [x] `pnpm build` exit 0, about 58.4s
+- [x] Lint failure recorded, not fixed
+- [x] `pnpm test` recorded as missing
+- [x] `pnpm audit` recorded, not remediated
+- [x] Disposable database migration applied twice, exit 0 both times
+- [x] Web and worker started against that database with provider calls disabled
+- [x] Public pages and auth gate HTTP checks recorded
+- [x] Governance files added
+- [x] Private wiki created locally with no remote
+- [ ] DokanSoft private wiki read (blocked: repository has no commits and no wiki files)
+- [ ] Signed-in product walkthrough
+- [ ] Production backup and restore evidence
+
+### M0B — Component-first governance (process only)
+
+- [x] Reference commit recorded: InventoryPOSLite `9dd44ddaf7fd93258855b80e158492d865386d8a`
+- [x] Branch `governance/m0b-component-workflow` created at the M0A commit. Application source not edited
+- [x] Component cycle, design authority, visual protocol, testing, regression, definition of done, session lifecycle, and templates written
+- [x] UI inventory written without moving styles
+- [x] Toolchain evaluated and not installed
+- [x] Closure decisions D11–D17 recorded. One-pixel tolerance remains a proposed calibration (D13)
+- [x] Component registry added with unverified rows only
+- [x] No implementation package is active
+- [ ] Owner names a Figma file before visual fidelity can pass
+- [ ] Owner selects the first component package (not selected)
+
+### Later decisions (not started)
+
+- [ ] Migration history mechanism
+- [ ] Token encryption approach
+- [ ] Publish idempotency approach
+- [ ] Billing provider and entitlement list
+- [ ] Whether critical dependency upgrades are in scope before feature work

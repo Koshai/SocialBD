@@ -1,0 +1,38 @@
+# Regression policy
+
+Regression coverage today is **not established**. Typecheck and production build passed at M0A. Lint failed. There is no automated test suite and no visual baseline.
+
+## Cumulative protection
+
+Every component that becomes accepted adds regression coverage for the behavior that was actually executed. A registry row without an executed test does not add protection.
+
+Before a changed component is accepted:
+
+1. Run its direct tests.
+2. Identify dependents from `docs/COMPONENT_REGISTRY.md` and test those dependents.
+3. Run the application journeys those dependents belong to.
+4. Run the complete regression suite that exists.
+5. List baseline failures that already existed apart from failures this change introduced.
+
+A change to canonical tokens, shared styles, global fonts, or shared primitives runs the application-wide visual regression suite once that suite exists. Until it exists, the report says application-wide visual protection is absent.
+
+Do not claim protection for behavior that has no executed test.
+
+## When coverage exists
+
+Before an integration is called accepted:
+
+1. The cumulative steps above were run.
+2. The report lists any owner-accepted exception by decision id.
+
+A new component does not skip older accepted components.
+
+## Classification of a red test
+
+- Product defect: fix inside the approved package, or stop and mark Blocked if the fix exceeds the package.
+- Environment defect: fix the harness, do not change the assertion to match the bug.
+- Intended change: only with a design revision or an owner exception. Update the golden in the same checkpoint and keep the previous golden hash in the report.
+
+## What is not regression
+
+A manual click without a recording. A story that renders but has no assertion. A screenshot that was generated from the implementation and then compared to itself.

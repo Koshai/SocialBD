@@ -1,6 +1,6 @@
 # Session handoff
 
-**Project status:** CS-01B in progress on `feat/cs-01-test-foundation`. CS-01A checkpoint `fbe854b` is submitted, not accepted. Do not start CS-01C or CS-02.  
+**Project status:** CS-01B-R1 is submitted on `feat/cs-01-test-foundation` and is not accepted. CS-01A is `fbe854b`. CS-01B is `b3e0d16`. Do not start CS-01C or CS-02.  
 **Governance status:** M0B closure remains in force for implementation  
 **Active implementation work package:** CS-01 test foundation. Not accepted.  
 **Approved next component:** NONE. Do not start CS-02.  

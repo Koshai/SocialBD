@@ -1,6 +1,6 @@
 # CS-01 acceptance report
 
-**State:** CS-01A is a local submitted checkpoint (`fbe854b`), not accepted. CS-01B adds authenticated fixtures and is not accepted. CS-01C through CS-01F and CS-02 are not started.  
+**State:** CS-01A (`fbe854b`) and CS-01B (`b3e0d16`) are local submitted checkpoints and are not accepted. CS-01B-R1 corrects the test harness after independent review and is not accepted. CS-01C through CS-01F and CS-02 are not started.  
 **Branch:** `feat/cs-01-test-foundation`  
 **Base:** `669297e1bc8920059e7e11e326bfa6777c8ad7dd` (CS-00). Remote main at session start: `b0fcb45529b0ed2cb7643faa4a08f59f074df13b`. Local `main` left at `b860ec0`.  
 **Date:** 2026-12-07  
@@ -37,8 +37,13 @@ Root devDependencies only: `vitest@3.2.4`, `jsdom@26.1.0`, `@testing-library/rea
 | `pnpm test` | Vitest: `tests/unit`, `tests/component`, `tests/visual` |
 | `pnpm test:unit` | Unit only |
 | `pnpm test:component` | Component only |
-| `pnpm test:integration` | Environment guard |
-| `pnpm test:e2e` | Playwright, port 3011, Chromium, timezone `Asia/Dhaka`, device scale 1 |
+| `pnpm test:integration` | Environment guards plus disposable Postgres and Valkey |
+| `pnpm test:e2e` | Playwright, port 3011, desktop and Pixel 5, timezone `Asia/Dhaka`, device scale 1 |
+| `pnpm test:cs01:setup` | Create labeled disposable containers, migrate, and seed |
+| `pnpm test:cs01:reset` | Drop and recreate `queueora_cs01`, flush Valkey, wipe media, migrate, seed |
+| `pnpm test:cs01:teardown` | Remove the containers only after label, image, and loopback-port checks |
+| `pnpm test:typecheck` | `turbo typecheck --force` |
+| `pnpm test:build` | `turbo build --force` |
 | `pnpm test:visual` | pixelmatch fixtures |
 | `pnpm test:security` | Media path tests. Expected to fail. |
 | `pnpm test:regression` | Fast tests, then e2e, then security. Security failure fails the command. |
@@ -86,7 +91,8 @@ Refinements for later packages are in `docs/creative-studio/ARCHITECTURE.md` und
 | Id | Scope | State |
 | --- | --- | --- |
 | CS-01A | Runner, guards, public login, red R16 test | Submitted locally as `fbe854b`. Not accepted. |
-| CS-01B | Synthetic users, real sign-in, workspace and cross-tenant HTTP checks | This change. Not accepted. |
+| CS-01B | Synthetic users, real sign-in, workspace and cross-tenant HTTP checks | Submitted as `b3e0d16`. Not accepted. |
+| CS-01B-R1 | Harness corrections from the independent review | This change. Not accepted. |
 | CS-01C | Ideas behavior | Not started |
 | CS-01D | Create Post behavior | Not started |
 | CS-01E | Visual matrix and accessibility beyond the login baseline | Not started |
@@ -114,6 +120,54 @@ The Next test server is started with `node --import ../../tests/harness/block-ou
 
 The 71-advisory count was produced by `pnpm audit` on the frozen tree **before** Vitest and Playwright were installed. CS-01 devDependencies are not the source of the three-advisory increase over M0A's 68. M0A did not record GHSA ids, so which three advisories were added, and whether they are new publications or a resolver change inside the pre-existing lockfile, is **inconclusive**. The critical set is still `next`, `better-auth`, `shell-quote`, and `cross-spawn`. No upgrade was applied.
 
+## CS-01B-R1
+
+Independent review rejected CS-01B. This package changes the harness only. It does not change application behavior, UI, CSS, schemas, or migrations, and it does not remediate R16 or R20.
+
+| Finding | Disposition |
+| --- | --- |
+| E2E 10 passed / 2 failed, then 11 passed / 1 failed | Replaced by one matrix of 14 tests: setup (invalid password, rate limit, three real sessions), desktop-public, mobile, owner workspace, member authorization, sign-out. |
+| Mobile accessibility baseline failed | Separate `desktop-public` and `mobile` node lists in `tests/fixtures/a11y-login.ts`, compared by selector, impact, and contrast ratio. |
+| Forged-organization result was intermittent | The HTML 200 came from an unauthenticated redirect: a new browser context did not send storage-state cookies until a page was opened. The test now opens owner B's dashboard, then requires HTTP 404 and `application/json`. Postgres must show the new idea on org A and no row on org B. |
+| Authentication tests waited on the rate limit | Better Auth's built-in `/sign-in` rule is 3 requests per 10 seconds. One setup test records the invalid-password alert and expects HTTP 429 on the 4th sign-in, then waits for the server `Retry-After` before the three real logins. Functional tests do not retry. |
+| Reset left UUID rows | `pnpm test:cs01:reset` drops and recreates `queueora_cs01`, flushes Valkey, and deletes the media directory. The integration test inserts a random user id and asserts it is gone after reset. |
+| Outbound isolation was only fetch and Playwright abort | The Next server, migrate, and seed load `tests/harness/acceptance-preload.mjs`, which rejects TCP connects except `127.0.0.1` ports 5436, 6381, and 3011. Playwright also aborts any other URL. This is not an OS firewall. |
+| Build and tests could load `.env` | Acceptance processes receive `acceptanceEnv()` only. The preload returns empty contents for `.env` reads. Migrate logged `injected env (0)`. A unit test spawns a child with a parent sentinel and expects exit 0. Repository `.env` files are not modified. |
+| Database and media checks were substrings | URL parser requires protocol, host `127.0.0.1`, port, and database name. Media path must resolve to `storage/queueora-cs01-media`. |
+| Typecheck and build used cache | `pnpm test:typecheck` and `pnpm test:build` pass `--force`. The three cycles reported `Cached: 0`. |
+
+### Lifecycle
+
+Containers `queueora-cs01-pg` (`postgres:16-alpine`, `127.0.0.1:5436` to 5432, database `queueora_cs01`) and `queueora-cs01-valkey` (`valkey/valkey:8-alpine`, `127.0.0.1:6381` to 6379) carry label `queueora.acceptance=cs01b-r1`. Destructive commands inspect that label, image, and binding first.
+
+### Isolation limits
+
+The socket hook does not cover a browser process, a native addon, or a future FFmpeg subprocess that is started without the preload. Those paths are a blocker before any paid-provider test. Dependency installation is outside this runtime. No external provider was contacted. The network probes use the TCP allow-list and a documentation address `203.0.113.10`; they do not dial production.
+
+### Accessibility
+
+Desktop login baseline has five serious `color-contrast` nodes. Mobile has the three shared nodes and not the Language or Theme toggles. Screenshots under `test-results` are characterization only, not Figma goldens (D9). R19 stays open.
+
+### Session revocation
+
+The sign-out test uses `tests/.auth/owner-a.json` after the owner tests have finished, so it does not log in again and does not clear the member or owner B states. It expects a redirect when the old cookie is replayed and a lower `session` row count. Credentials are not printed. R20 is not closed.
+
+### Harness probes
+
+A temporary Vitest file rejected an unsafe database host, the `socialbd` database name, a sibling media path, TCP `203.0.113.10:443`, a new accessibility node, and an HTML content type. `expect(true).toBe(false)` failed the run. The file was deleted. The same guards remain in `tests/integration/env-guard.test.ts` and `tests/unit/a11y-baseline.test.ts`. The UUID reset is `tests/integration/disposable-services.test.ts`.
+
+### Three cycles (2026-12-08)
+
+Recorded after the rate-limit setup change. `pnpm test:security` exit 1 is required.
+
+| Cycle | test | integration | e2e | security | typecheck | build |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 12 passed, exit 0, 4.8s | 8 passed, exit 0, 4.0s | 14 passed, exit 0, 30.6s | R16 failed, exit 1, 2.3s | exit 0, 9.3s, 0 cached | exit 0, 42.5s, 0 cached |
+| 2 | 12 passed, exit 0, 5.1s | 8 passed, exit 0, 4.3s | 14 passed, exit 0, 31.5s | R16 failed, exit 1, 2.0s | exit 0, 8.9s, 0 cached | exit 0, 39.4s, 0 cached |
+| 3 | 12 passed, exit 0, 4.8s | 8 passed, exit 0, 4.2s | 14 passed, exit 0, 30.5s | R16 failed, exit 1, 2.1s | exit 0, 9.5s, 0 cached | exit 0, 38.7s, 0 cached |
+
+An earlier trio in the same session failed E2E because owner B's login was the 4th sign-in inside the 10-second window. That failure is why the rate-limit test now consumes the window and waits for `Retry-After` before creating sessions.
+
 ## Reviewer
 
-Agent B should use a fresh context, read this file, and rerun `pnpm test`, `pnpm test:integration`, `pnpm test:security`, and `pnpm test:e2e`. Security must fail. Confirm `apps/web/package.json` still pins `next` 16.2.6 and that no route under `creative` was added. Do not mark owner acceptance.
+Use a fresh context. Read this file. Run `pnpm test:cs01:setup`, then `pnpm test`, `pnpm test:integration`, `pnpm test:e2e` (desktop and mobile), and `pnpm test:security`. Security must fail on the sibling media path. Run `pnpm test:typecheck` and `pnpm test:build` and confirm `Cached: 0`. Then `pnpm test:cs01:teardown`. Confirm `apps/web/package.json` still pins `next` 16.2.6 and that no application route was added. Do not mark owner acceptance. Do not start CS-01C.

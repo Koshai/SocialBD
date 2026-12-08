@@ -1,13 +1,8 @@
-import path from "node:path";
-
 import { defineConfig, devices } from "@playwright/test";
 
-process.env.OPENAI_API_KEY = "";
-process.env.RESEND_API_KEY = "";
-process.env.META_APP_SECRET = "";
-process.env.LINKEDIN_CLIENT_SECRET = "";
+import { acceptanceEnv, APP_PORT } from "./tests/harness/acceptance-env.mjs";
 
-const port = 3011;
+const env = acceptanceEnv();
 
 export default defineConfig({
   testDir: "tests/e2e",
@@ -17,7 +12,7 @@ export default defineConfig({
   retries: 0,
   timeout: 60_000,
   use: {
-    baseURL: `http://127.0.0.1:${port}`,
+    baseURL: `http://127.0.0.1:${APP_PORT}`,
     locale: "en-US",
     timezoneId: "Asia/Dhaka",
     deviceScaleFactor: 1,
@@ -25,29 +20,55 @@ export default defineConfig({
     launchOptions: { args: ["--force-device-scale-factor=1"] },
   },
   webServer: {
-    command: "node --import ../../tests/harness/block-outbound.mjs ./node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3011",
+    command: "node --import ../../tests/harness/acceptance-preload.mjs ./node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3011",
     cwd: "apps/web",
-    url: `http://127.0.0.1:${port}/login`,
+    url: `http://127.0.0.1:${APP_PORT}/login`,
     reuseExistingServer: false,
     timeout: 120_000,
-    env: {
-      ...process.env,
-      QUEUEORA_CS01: "1",
-      OPENAI_API_KEY: "",
-      RESEND_API_KEY: "",
-      META_APP_SECRET: "",
-      LINKEDIN_CLIENT_SECRET: "",
-      DATABASE_URL: "postgresql://postgres:postgres@127.0.0.1:5436/queueora_cs01",
-      REDIS_URL: "redis://127.0.0.1:6381",
-      MEDIA_STORAGE_PATH: path.resolve("storage/queueora-cs01-media"),
-      BETTER_AUTH_SECRET: "cs01-local-test-secret-not-a-credential",
-      BETTER_AUTH_URL: `http://127.0.0.1:${port}`,
-    },
+    env,
   },
   projects: [
+    { name: "setup", testMatch: /auth\.setup\.ts/ },
     {
       name: "desktop",
-      use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 },
+      dependencies: ["setup"],
+      testIgnore: /auth\.setup|auth-behavior|public-routes|member-authz/,
+      use: {
+        ...devices["Desktop Chrome"],
+        viewport: { width: 1280, height: 720 },
+        deviceScaleFactor: 1,
+        storageState: "tests/.auth/owner-a.json",
+      },
+    },
+    {
+      name: "member",
+      dependencies: ["setup"],
+      testMatch: /member-authz/,
+      use: {
+        ...devices["Desktop Chrome"],
+        viewport: { width: 1280, height: 720 },
+        deviceScaleFactor: 1,
+        storageState: "tests/.auth/member-a.json",
+      },
+    },
+    {
+      name: "auth-behavior",
+      dependencies: ["setup"],
+      testMatch: /auth-behavior/,
+      use: {
+        ...devices["Desktop Chrome"],
+        viewport: { width: 1280, height: 720 },
+        deviceScaleFactor: 1,
+      },
+    },
+    {
+      name: "desktop-public",
+      testMatch: /public-routes/,
+      use: {
+        ...devices["Desktop Chrome"],
+        viewport: { width: 1280, height: 720 },
+        deviceScaleFactor: 1,
+      },
     },
     {
       name: "mobile",

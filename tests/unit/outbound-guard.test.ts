@@ -1,18 +1,23 @@
+import { spawnSync } from "node:child_process";
+
 import { describe, expect, it } from "vitest";
 
-import { assertTestFetchAllowed } from "../harness/block-outbound.mjs";
+import { acceptanceEnv, assertTcpAllowed } from "../harness/acceptance-env.mjs";
 
-describe("server outbound guard", () => {
-  it("rejects provider hosts", () => {
-    expect(() => assertTestFetchAllowed("https://api.openai.com/v1/images/generations")).toThrow(
-      /blocked outbound/,
-    );
-    expect(() => assertTestFetchAllowed("https://graph.facebook.com/v21.0/me")).toThrow(
-      /blocked outbound/,
-    );
+describe("sanitized process and TCP guard", () => {
+  it("allows only the disposable ports", () => {
+    expect(() => assertTcpAllowed("127.0.0.1", 5436)).not.toThrow();
+    expect(() => assertTcpAllowed("1.1.1.1", 443)).toThrow(/blocked TCP/);
   });
 
-  it("allows loopback", () => {
-    expect(() => assertTestFetchAllowed("http://127.0.0.1:3011/login")).not.toThrow();
+  it("does not pass a sentinel into the acceptance environment", () => {
+    process.env.CS01_SENTINEL_SHOULD_NOT_LEAK = "set-only-on-the-parent";
+    const result = spawnSync(
+      process.execPath,
+      ["--input-type=module", "-e", "if (process.env.CS01_SENTINEL_SHOULD_NOT_LEAK) process.exit(2); if (process.env.DATABASE_URL?.includes('queueora_cs01')) process.exit(0); process.exit(3);"],
+      { env: acceptanceEnv() },
+    );
+    delete process.env.CS01_SENTINEL_SHOULD_NOT_LEAK;
+    expect(result.status).toBe(0);
   });
 });

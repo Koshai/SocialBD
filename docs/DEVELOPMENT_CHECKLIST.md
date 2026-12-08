@@ -42,9 +42,11 @@ Check an item only when `docs/ACCEPTANCE.md` is satisfied. M0A does not check pr
 - [x] Branch `feat/cs-01-test-foundation` from CS-00 `669297e`
 - [x] Baseline lint, typecheck, build, and audit recorded before test dependencies
 - [x] Vitest, Testing Library, Playwright, axe-core, and pixelmatch added as dev dependencies
-- [x] `pnpm test` passed twice (9 tests)
+- [x] `pnpm test` passed twice (9 tests) during CS-01A, then 12 tests in CS-01B-R1
 - [x] `pnpm test:security` fails on the media prefix check and was not weakened
 - [x] CS-01A local checkpoint `fbe854b` (not accepted, not pushed)
+- [x] CS-01B local checkpoint `b3e0d16` (not accepted, not pushed)
+- [x] CS-01B-R1 local checkpoint submitted (not accepted, not pushed)
 - [ ] Authenticated Ideas and Create Post characterization (CS-01C and CS-01D)
 - [ ] Screenshots of Ideas and Create Post
 - [ ] Owner acceptance

@@ -1,0 +1,108 @@
+import path from "node:path";
+import { realpathSync } from "node:fs";
+
+export const ACCEPTANCE_LABEL = "cs01b-r1";
+export const PG_CONTAINER = "queueora-cs01-pg";
+export const VALKEY_CONTAINER = "queueora-cs01-valkey";
+export const APP_PORT = 3011;
+
+const mediaRoot = path.resolve("storage/queueora-cs01-media");
+
+export function acceptanceEnv() {
+  return {
+    QUEUEORA_CS01: "1",
+    QUEUEORA_ACCEPTANCE_LABEL: ACCEPTANCE_LABEL,
+    DATABASE_URL: "postgresql://postgres:postgres@127.0.0.1:5436/queueora_cs01",
+    REDIS_URL: "redis://127.0.0.1:6381/0",
+    MEDIA_STORAGE_PATH: mediaRoot,
+    BETTER_AUTH_SECRET: "cs01-local-test-secret-not-a-credential",
+    BETTER_AUTH_URL: `http://127.0.0.1:${APP_PORT}`,
+    NEXT_PUBLIC_APP_URL: `http://127.0.0.1:${APP_PORT}`,
+    ...processKeys(["PATH", "PATHEXT", "SystemRoot", "windir", "ComSpec", "TEMP", "TMP", "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA", "SystemDrive"]),
+  };
+}
+
+function processKeys(names) {
+  const picked = {};
+  for (const name of names) {
+    if (process.env[name]) picked[name] = process.env[name];
+  }
+  return picked;
+}
+
+export function assertDatabaseUrl(raw) {
+  const url = new URL(raw);
+  if (url.protocol !== "postgresql:" && url.protocol !== "postgres:") {
+    throw new Error("Database protocol is not permitted.");
+  }
+  if (url.hostname !== "127.0.0.1") {
+    throw new Error("Database host must be loopback 127.0.0.1.");
+  }
+  if (url.port !== "5436") {
+    throw new Error("Database port must be 5436.");
+  }
+  if (url.pathname !== "/queueora_cs01") {
+    throw new Error("Database name must be queueora_cs01.");
+  }
+  if (url.username !== "postgres") {
+    throw new Error("Database user must be the disposable postgres user.");
+  }
+}
+
+export function assertRedisUrl(raw) {
+  const url = new URL(raw);
+  if (url.protocol !== "redis:") {
+    throw new Error("Queue protocol is not permitted.");
+  }
+  if (url.hostname !== "127.0.0.1") {
+    throw new Error("Queue host must be loopback 127.0.0.1.");
+  }
+  if (url.port !== "6381") {
+    throw new Error("Queue port must be 6381.");
+  }
+  if (url.pathname !== "/0" && url.pathname !== "") {
+    throw new Error("Queue database index must be 0.");
+  }
+}
+
+export function assertMediaPath(raw) {
+  const resolved = path.resolve(raw);
+  const expected = mediaRoot;
+  if (resolved !== expected) {
+    throw new Error("Media path is not the acceptance directory.");
+  }
+  try {
+    const real = realpathSync(resolved);
+    if (path.resolve(real) !== expected) {
+      throw new Error("Media path resolves outside the acceptance directory.");
+    }
+  } catch (error) {
+    if (error && error.code !== "ENOENT") throw error;
+  }
+}
+
+export function assertAcceptanceEnv(env) {
+  if (env.QUEUEORA_CS01 !== "1") {
+    throw new Error("QUEUEORA_CS01=1 is required.");
+  }
+  if (env.QUEUEORA_ACCEPTANCE_LABEL !== ACCEPTANCE_LABEL) {
+    throw new Error("Acceptance label does not match this package.");
+  }
+  assertDatabaseUrl(env.DATABASE_URL ?? "");
+  assertRedisUrl(env.REDIS_URL ?? "");
+  assertMediaPath(env.MEDIA_STORAGE_PATH ?? "");
+  const leaked = ["OPENAI_API_KEY", "RESEND_API_KEY", "META_APP_SECRET", "LINKEDIN_CLIENT_SECRET", "CS01_SENTINEL_SHOULD_NOT_LEAK"];
+  for (const key of leaked) {
+    if (env[key]) {
+      throw new Error(`Acceptance env must not carry ${key}.`);
+    }
+  }
+}
+
+export function assertTcpAllowed(host, port) {
+  const normalized = host === "localhost" ? "127.0.0.1" : host;
+  const allowed = new Set(["5436", "6381", String(APP_PORT)]);
+  if (normalized !== "127.0.0.1" || !allowed.has(String(port))) {
+    throw new Error(`CS-01 blocked TCP ${host}:${port}`);
+  }
+}

@@ -1,6 +1,6 @@
 # Regression policy
 
-CS-01A and CS-01B established a partial suite. Authenticated navigation is not Ideas or Create Post acceptance. `pnpm test` (twice on 2026-12-07) passed 9 tests. `pnpm test:integration` passed 3 guard tests. `pnpm test:security` fails on R16 and must stay failing. `pnpm test:e2e` covers signed-out login and the dashboard redirect only. Ideas, Create Post, approval, scheduling, and gallery behavior have no executed browser characterization. Login screenshots are evidence, not goldens. Lint remains red from M0A.
+CS-01A, CS-01B, and CS-01B-R1 established a partial suite. Authenticated navigation is not Ideas or Create Post acceptance. On 2026-12-08, three consecutive cycles each passed `pnpm test` (12 tests) and `pnpm test:integration` (8 tests). `pnpm test:security` fails on R16 and must stay failing. `pnpm test:e2e` covers desktop and Pixel 5, including login accessibility, real Better Auth sessions, workspace switching, cross-tenant JSON checks, member approval denial, and sign-out. Ideas, Create Post, approval, scheduling, and gallery behavior have no executed product characterization beyond those guards. Login screenshots are evidence, not goldens. Lint remains red from M0A. Typecheck and production build for this package used `turbo --force` (0 cached tasks).
 
 ## Cumulative protection
 

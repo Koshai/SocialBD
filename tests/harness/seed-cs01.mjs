@@ -4,28 +4,15 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { assertAcceptanceEnv } from "./acceptance-env.mjs";
+
 const require = createRequire(path.resolve("packages/db/package.json"));
 const pg = require("pg");
 
-const databaseUrl = process.env.DATABASE_URL ?? "";
-const mediaRoot = path.resolve(process.env.MEDIA_STORAGE_PATH ?? "");
+assertAcceptanceEnv(process.env);
+const databaseUrl = process.env.DATABASE_URL;
+const mediaRoot = process.env.MEDIA_STORAGE_PATH;
 const password = "Cs01-Fixture-Only-1";
-
-if (process.env.QUEUEORA_CS01 !== "1") {
-  throw new Error("QUEUEORA_CS01=1 is required.");
-}
-if (!databaseUrl.includes(":5436/") || !databaseUrl.endsWith("/queueora_cs01")) {
-  throw new Error("Refusing to seed: DATABASE_URL is not the CS-01 database.");
-}
-if (databaseUrl.includes(":5434/") || databaseUrl.includes("/socialbd")) {
-  throw new Error("Refusing to seed a development database.");
-}
-if (!mediaRoot.includes("queueora-cs01-media")) {
-  throw new Error("Refusing to write media outside queueora-cs01-media.");
-}
-if ((process.env.OPENAI_API_KEY ?? "").trim()) {
-  throw new Error("Refusing to seed while OPENAI_API_KEY is set.");
-}
 
 const onePixelPng = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",

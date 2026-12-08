@@ -1,6 +1,20 @@
 # Testing standard
 
-CS-01A added Vitest and Playwright. CS-01B adds `tests/harness/seed-cs01.mjs` for two synthetic organizations. `pnpm test` is not product acceptance. `pnpm test:security` stays red on R16. See `docs/CS-01-ACCEPTANCE.md`.
+CS-01A added Vitest and Playwright. CS-01B-R1 runs acceptance commands with an explicit environment allow-list, labeled disposable Postgres and Valkey, and a preload that refuses repository `.env` files and non-allowlisted TCP ports. `pnpm test` is not product acceptance. `pnpm test:security` stays red on R16. See `docs/CS-01-ACCEPTANCE.md`.
+
+Acceptance lifecycle, from the repository root:
+
+- `pnpm test:cs01:setup`
+- `pnpm test:cs01:reset`
+- `pnpm test`
+- `pnpm test:integration`
+- `pnpm test:e2e`
+- `pnpm test:security` (expected to fail on R16)
+- `pnpm test:typecheck`
+- `pnpm test:build`
+- `pnpm test:cs01:teardown`
+
+Setup, reset, and teardown refuse a container that lacks label `queueora.acceptance=cs01b-r1`, image `postgres:16-alpine` or `valkey/valkey:8-alpine`, and a `127.0.0.1` binding on 5436 or 6381. A container name is not enough.
 
 ## Layers
 

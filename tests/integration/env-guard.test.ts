@@ -1,33 +1,33 @@
 import { describe, expect, it } from "vitest";
 
-import { assertCs01TestEnvironment } from "../harness/assert-test-env";
+import { acceptanceEnv, assertAcceptanceEnv, assertDatabaseUrl, assertMediaPath, assertRedisUrl, assertTcpAllowed } from "../harness/acceptance-env.mjs";
 
-describe("CS-01 environment guard", () => {
-  it("rejects the Compose database and a provider key", () => {
-    expect(() =>
-      assertCs01TestEnvironment({
-        QUEUEORA_CS01: "1",
-        DATABASE_URL: "postgresql://postgres:postgres@127.0.0.1:5434/socialbd",
-        REDIS_URL: "redis://127.0.0.1:6381",
-        MEDIA_STORAGE_PATH: "C:/tmp/queueora-cs01-media",
-        OPENAI_API_KEY: "",
-      }),
-    ).toThrow(/5436|Refusing/);
+describe("acceptance environment guards", () => {
+  it("accepts the disposable endpoints", () => {
+    expect(() => assertAcceptanceEnv(acceptanceEnv())).not.toThrow();
   });
 
-  it("rejects an unmarked environment", () => {
-    expect(() => assertCs01TestEnvironment({})).toThrow(/QUEUEORA_CS01/);
+  it("rejects a production-like host that copies the port and database name", () => {
+    expect(() => assertDatabaseUrl("postgresql://postgres:postgres@db.example.com:5436/queueora_cs01")).toThrow(/loopback/);
   });
 
-  it("accepts only the dedicated CS-01 endpoints", () => {
-    expect(() =>
-      assertCs01TestEnvironment({
-        QUEUEORA_CS01: "1",
-        DATABASE_URL: "postgresql://postgres:postgres@127.0.0.1:5436/queueora_cs01",
-        REDIS_URL: "redis://127.0.0.1:6381",
-        MEDIA_STORAGE_PATH: "C:/tmp/queueora-cs01-media",
-        OPENAI_API_KEY: "",
-      }),
-    ).not.toThrow();
+  it("rejects the Compose database", () => {
+    expect(() => assertDatabaseUrl("postgresql://postgres:postgres@127.0.0.1:5434/socialbd")).toThrow();
+  });
+
+  it("rejects the Compose queue port", () => {
+    expect(() => assertRedisUrl("redis://127.0.0.1:6379/0")).toThrow(/6381/);
+  });
+
+  it("rejects a sibling media directory", () => {
+    expect(() => assertMediaPath("storage/queueora-cs01-media-evil")).toThrow(/acceptance directory/);
+  });
+
+  it("rejects a non-loopback TCP destination", () => {
+    expect(() => assertTcpAllowed("api.openai.com", 443)).toThrow(/blocked TCP/);
+  });
+
+  it("rejects a development service on another loopback port", () => {
+    expect(() => assertTcpAllowed("127.0.0.1", 5434)).toThrow(/blocked TCP/);
   });
 });

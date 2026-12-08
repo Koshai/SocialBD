@@ -1,10 +1,12 @@
 import { expect, test } from "./harness";
 
-import { ideaA, orgA, postA } from "../fixtures/cs01-ids";
+import { ideaA, orgA, orgB, postA } from "../fixtures/cs01-ids";
 
 test("a member cannot approve and cannot see the other workspace", async ({ page }) => {
   await page.goto("/dashboard");
-  await expect(page.getByRole("combobox").first()).toHaveValue(orgA.id);
+  const workspace = page.getByRole("combobox").first();
+  await expect(workspace).toHaveValue(orgA.id);
+  await expect(workspace.locator("option", { hasText: orgB.name })).toHaveCount(0);
   const idea = await page.request.get(`/api/ideas/${ideaA}`);
   expect(idea.headers()["content-type"]).toContain("application/json");
   expect(idea.status()).toBe(200);

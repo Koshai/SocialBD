@@ -1,6 +1,6 @@
 # Testing standard
 
-CS-01A added Vitest and Playwright. CS-01B-R1 runs acceptance commands with an explicit environment allow-list, labeled disposable Postgres and Valkey, and a preload that refuses repository `.env` files and non-allowlisted TCP ports. `pnpm test` is not product acceptance. `pnpm test:security` stays red on R16. See `docs/CS-01-ACCEPTANCE.md`.
+CS-01A added Vitest and Playwright. CS-01B-R1 and CS-01C run acceptance commands with an explicit environment allow-list. `pnpm test:typecheck` and `pnpm test:build` go through `tests/harness/run-sanitized.mjs`. The preload refuses repository `.env` files and ambiguous or non-allowlisted socket arguments. `pnpm test` is not product acceptance. `pnpm test:security` stays red on R16. See `docs/CS-01-ACCEPTANCE.md`.
 
 Acceptance lifecycle, from the repository root:
 

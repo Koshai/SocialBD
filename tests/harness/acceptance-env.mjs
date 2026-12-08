@@ -5,6 +5,7 @@ export const ACCEPTANCE_LABEL = "cs01b-r1";
 export const PG_CONTAINER = "queueora-cs01-pg";
 export const VALKEY_CONTAINER = "queueora-cs01-valkey";
 export const APP_PORT = 3011;
+export const SYNTHETIC_OPENAI_KEY = "cs01-synthetic-openai-key";
 
 const mediaRoot = path.resolve("storage/queueora-cs01-media");
 
@@ -15,6 +16,7 @@ export function acceptanceEnv() {
     DATABASE_URL: "postgresql://postgres:postgres@127.0.0.1:5436/queueora_cs01",
     REDIS_URL: "redis://127.0.0.1:6381/0",
     MEDIA_STORAGE_PATH: mediaRoot,
+    OPENAI_API_KEY: SYNTHETIC_OPENAI_KEY,
     BETTER_AUTH_SECRET: "cs01-local-test-secret-not-a-credential",
     BETTER_AUTH_URL: `http://127.0.0.1:${APP_PORT}`,
     NEXT_PUBLIC_APP_URL: `http://127.0.0.1:${APP_PORT}`,
@@ -91,12 +93,44 @@ export function assertAcceptanceEnv(env) {
   assertDatabaseUrl(env.DATABASE_URL ?? "");
   assertRedisUrl(env.REDIS_URL ?? "");
   assertMediaPath(env.MEDIA_STORAGE_PATH ?? "");
-  const leaked = ["OPENAI_API_KEY", "RESEND_API_KEY", "META_APP_SECRET", "LINKEDIN_CLIENT_SECRET", "CS01_SENTINEL_SHOULD_NOT_LEAK"];
+  if (env.OPENAI_API_KEY !== SYNTHETIC_OPENAI_KEY) {
+    throw new Error("OPENAI_API_KEY must be the synthetic acceptance value.");
+  }
+  const leaked = ["RESEND_API_KEY", "META_APP_SECRET", "LINKEDIN_CLIENT_SECRET", "CS01_SENTINEL_SHOULD_NOT_LEAK"];
   for (const key of leaked) {
     if (env[key]) {
       throw new Error(`Acceptance env must not carry ${key}.`);
     }
   }
+}
+
+export function parseConnectArgs(args) {
+  if (Array.isArray(args[0])) return parseConnectArgs(args[0]);
+  const [options, second] = args;
+  if (typeof options === "string") {
+    return;
+  }
+  if (typeof options === "number") {
+    if (typeof second !== "string" || second.length === 0) {
+      throw new Error("CS-01 blocked ambiguous TCP destination.");
+    }
+    assertTcpAllowed(second, options);
+    return;
+  }
+  if (!options || typeof options !== "object") {
+    throw new Error("CS-01 blocked unsupported connection arguments.");
+  }
+  if (options.path && options.port === undefined) {
+    return;
+  }
+  const host = options.host ?? options.hostname;
+  const hasHost = typeof host === "string" && host.length > 0;
+  const hasPort = options.port !== undefined && options.port !== null && options.port !== "";
+  if (!hasHost && !hasPort) return;
+  if (!hasHost || !hasPort) {
+    throw new Error("CS-01 blocked ambiguous TCP destination.");
+  }
+  assertTcpAllowed(host, options.port);
 }
 
 export function assertTcpAllowed(host, port) {

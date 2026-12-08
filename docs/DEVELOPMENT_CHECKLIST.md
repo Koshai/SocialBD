@@ -46,8 +46,9 @@ Check an item only when `docs/ACCEPTANCE.md` is satisfied. M0A does not check pr
 - [x] `pnpm test:security` fails on the media prefix check and was not weakened
 - [x] CS-01A local checkpoint `fbe854b` (not accepted, not pushed)
 - [x] CS-01B local checkpoint `b3e0d16` (not accepted, not pushed)
-- [x] CS-01B-R1 local checkpoint submitted (not accepted, not pushed)
-- [ ] Authenticated Ideas and Create Post characterization (CS-01C and CS-01D)
+- [x] CS-01B-R1 local checkpoint `0dcbe66` accepted as testing infrastructure only, after two independent cycles
+- [x] CS-01C Ideas characterization submitted locally (not accepted, not pushed)
+- [ ] Create Post characterization (CS-01D)
 - [ ] Screenshots of Ideas and Create Post
 - [ ] Owner acceptance
 

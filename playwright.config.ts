@@ -32,7 +32,7 @@ export default defineConfig({
     {
       name: "desktop",
       dependencies: ["setup"],
-      testIgnore: /auth\.setup|auth-behavior|public-routes|member-authz/,
+      testIgnore: /auth\.setup|auth-behavior|public-routes|member-authz|ideas-mobile/,
       use: {
         ...devices["Desktop Chrome"],
         viewport: { width: 1280, height: 720 },
@@ -74,6 +74,16 @@ export default defineConfig({
       name: "mobile",
       testMatch: /public-routes/,
       use: { ...devices["Pixel 5"], deviceScaleFactor: 1 },
+    },
+    {
+      name: "mobile-ideas",
+      dependencies: ["setup"],
+      testMatch: /ideas-mobile/,
+      use: {
+        ...devices["Pixel 5"],
+        deviceScaleFactor: 1,
+        storageState: "tests/.auth/owner-a.json",
+      },
     },
   ],
 });

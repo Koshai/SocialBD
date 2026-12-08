@@ -1,6 +1,6 @@
 # CS-01 acceptance report
 
-**State:** CS-01A (`fbe854b`) and CS-01B (`b3e0d16`) are local submitted checkpoints and are not accepted. CS-01B-R1 corrects the test harness after independent review and is not accepted. CS-01C through CS-01F and CS-02 are not started.  
+**State:** CS-01A (`fbe854b`), CS-01B (`b3e0d16`), and CS-01B-R1 (`0dcbe66`) are accepted as testing infrastructure only. That is not production application acceptance. CS-01C characterizes Ideas and is not accepted. CS-01D is not started.  
 **Branch:** `feat/cs-01-test-foundation`  
 **Base:** `669297e1bc8920059e7e11e326bfa6777c8ad7dd` (CS-00). Remote main at session start: `b0fcb45529b0ed2cb7643faa4a08f59f074df13b`. Local `main` left at `b860ec0`.  
 **Date:** 2026-12-07  
@@ -167,6 +167,10 @@ Recorded after the rate-limit setup change. `pnpm test:security` exit 1 is requi
 | 3 | 12 passed, exit 0, 4.8s | 8 passed, exit 0, 4.2s | 14 passed, exit 0, 30.5s | R16 failed, exit 1, 2.1s | exit 0, 9.5s, 0 cached | exit 0, 38.7s, 0 cached |
 
 An earlier trio in the same session failed E2E because owner B's login was the 4th sign-in inside the 10-second window. That failure is why the rate-limit test now consumes the window and waits for `Retry-After` before creating sessions.
+
+## CS-01C
+
+Ideas characterization is `docs/CS-01C-IDEAS.md`. The harness corrections in that package are the socket argument parser, the sanitized typecheck and build wrapper, and the restored member workspace-list assertion. R21 is a new failing security test. R16 stays failing.
 
 ## Reviewer
 

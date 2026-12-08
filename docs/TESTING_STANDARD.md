@@ -1,6 +1,6 @@
 # Testing standard
 
-No test runner exists in the QueueOra repo today (`pnpm test` is not a script). This standard defines what a future authorized package must add. It does not install anything.
+CS-01 added a development-only runner. `pnpm test` is Vitest for unit, component, and visual-utility tests. It is not acceptance of the product. See `docs/CS-01-ACCEPTANCE.md`.
 
 ## Layers
 

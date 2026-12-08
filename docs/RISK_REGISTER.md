@@ -19,7 +19,9 @@ M0A findings. "Confirmed" means the code or command output shows it. "Hypothesis
 | R13 | Secrets in local files | Confirmed local, not in Git | `.env` and `.env.example` match `.gitignore` (`.env` and `.env.*`). `git ls-files` does not track them. The example file on disk contains credential-shaped values. Rotate them if they were ever real. They are not copied into this register. |
 | R14 | Deploy and recovery | Hypothesis | `DEPLOY-LINODE.md` describes a single VPS, Docker Postgres, and Valkey. M0A did not inspect the server, backups, or restore drill. A single volume without a tested backup is a recovery gap if that document matches production. |
 | R15 | Toolchain | Confirmed | `pnpm lint` failed. `packages/db` scripts are linted as browser-style source (`process` undefined): 75 errors. `apps/web` lint: 17 errors and 3 warnings, including React compiler hook rules. `pnpm typecheck` and `pnpm build` succeeded. |
-| R16 | Path prefix check | Hypothesis | `resolveMediaAbsolutePath` uses `absolute.startsWith(root)` without a trailing separator. A sibling directory with the same prefix could pass on some paths. Not exploited. |
+| R16 | Path prefix check | Confirmed by test | `resolveMediaAbsolutePath` uses `absolute.startsWith(root)` without a trailing separator. `pnpm test:security` fails on a sibling directory whose path shares that prefix (`tests/security/media-prefix.test.ts`). Not exploited. The test must stay red until a maintenance package fixes the helper. |
+| R18 | Audit count drift | Confirmed | `pnpm audit --audit-level=low` on 2026-12-07: 71 advisories (8 critical, 38 high, 22 moderate, 3 low). M0A on 2026-12-01 was 68 (8 critical, 36 high, 21 moderate, 3 low). Critical names are still `next`, `better-auth`, `shell-quote`, and `cross-spawn`. Not upgraded in CS-01. |
+| R19 | Login contrast | Confirmed by axe | Login page, desktop and mobile, axe-core 4.10: serious `color-contrast` on teal `#0d9488` (ratio 3.74) and coral `#f97316` (ratio 2.8). Existing UI. Not restyled in CS-01. |
 
 ## Audit command
 

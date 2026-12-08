@@ -1,6 +1,6 @@
 # Regression policy
 
-Regression coverage today is **not established**. Typecheck and production build passed at M0A. Lint failed. There is no automated test suite and no visual baseline.
+CS-01 established a partial suite. `pnpm test` (twice on 2026-12-07) passed 9 tests. `pnpm test:integration` passed 3 guard tests. `pnpm test:security` fails on R16 and must stay failing. `pnpm test:e2e` covers signed-out login and the dashboard redirect only. Ideas, Create Post, approval, scheduling, and gallery behavior have no executed browser characterization. Login screenshots are evidence, not goldens. Lint remains red from M0A.
 
 ## Cumulative protection
 

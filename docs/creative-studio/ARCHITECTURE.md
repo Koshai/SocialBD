@@ -81,3 +81,20 @@ Outputs use `saveOrganizationMedia` only when the MIME and size are allowed. Vid
 ## Migrations
 
 New SQL file under `packages/db/drizzle` when an implementation package is approved. Do not edit applied files. The missing migration history (R8, D5) stays a known gap.
+
+## CS-01 architecture refinements
+
+Accepted as requirements for later packages. Not implemented in CS-01.
+
+- A material change to post content clears a previous approval. Caption text, selected accounts, and the intended schedule are kept. The approval record is not.
+- A generation submit that times out or returns an ambiguous result without a provider job id is `submission_unknown`, not `failed`. Paid retry from that state is refused until reconciliation finishes. Fail closed.
+- An idempotency key is stored with a fingerprint of the request body. Reusing the key with a different fingerprint is a conflict, not a replay.
+- Provider expense is an integer micro-unit ledger (1 unit = 1e-6 of the provider currency). It is not the customer BDT price. BDT billing stays D7.
+- Job state, attempts, usage reservations, and the intent to enqueue are committed in Postgres before the queue add. If the add fails, recovery re-reads that intent and enqueues once. It does not start a second paid provider call.
+- The same repository may run separate worker processes for publishing, engagement (inbox), image generation, and video generation. They share the database and Valkey. They are not new services.
+- Persistent video playback and export wait until the video storage contract is accepted (VID-05). A temporary render file is not that contract.
+- Commercial product ads default to product-preservation mode: the original product image is composited, not redrawn. Creative-interpretation mode is an explicit user choice and is labeled as such.
+- There is no automatic fallback from the selected paid provider to another paid provider.
+- Customer generation stays off until entitlement and usage reservation exist. A missing quota is a denial, not an unlimited default.
+
+Formats, durations, and spend ceilings stay proposals in `PACKAGES.md` until the package that needs them is decided. Provider candidates stay the CS-00 addendum list.

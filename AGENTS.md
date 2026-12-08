@@ -63,7 +63,10 @@ Observed and required until a decision says otherwise:
 
 ## Testing and acceptance
 
-- There is no automated test script in this repository today. Do not describe a feature as accepted until a recorded check covers it.
+- `pnpm test` runs the CS-01 Vitest slice (unit, component, visual utility). It does not mean the product is accepted.
+- `pnpm test:security` is expected to fail until the media path prefix check is fixed. Do not weaken it.
+- `pnpm test:e2e` runs Playwright against loopback port 3011. Authenticated Ideas and Create Post journeys are not in that suite yet.
+- Do not describe a feature as accepted until a recorded check covers it.
 - Do not weaken a lint or typecheck failure to make the command pass.
 - Manual checks name the command, the data store used, and whether live providers were disabled.
 

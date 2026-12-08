@@ -1,12 +1,12 @@
 # Session handoff
 
-**Project status:** DORMANT (CS-00 discovery written; not accepted)  
+**Project status:** CS-01 in progress on `feat/cs-01-test-foundation`. Not accepted. Do not start CS-02.  
 **Governance status:** M0B closure remains in force for implementation  
-**Active implementation work package:** NONE  
-**Approved next component:** NONE  
-**Do not start CS-01** unless the owner approves that package in a new session.  
-**Verified remote baseline:** `b0fcb45529b0ed2cb7643faa4a08f59f074df13b` (`origin/main`, merge of PR #5). Local `main` was still `b860ec05a8bf3d1517b7bc12eb2d15e4fca344c4` and was not moved.  
-**Discovery branch:** `discovery/cs-00-creative-studio` (no upstream). Documentation only.  
+**Active implementation work package:** CS-01 test foundation. Not accepted.  
+**Approved next component:** NONE. Do not start CS-02.  
+**Verified remote baseline:** `b0fcb45529b0ed2cb7643faa4a08f59f074df13b` (`origin/main`). Local `main` remains `b860ec05a8bf3d1517b7bc12eb2d15e4fca344c4`.  
+**Branch:** `feat/cs-01-test-foundation` from `669297e`. Not pushed.  
+**Report:** `docs/CS-01-ACCEPTANCE.md`  
 **Known risks:** preserved in `docs/M0A_BACKLOG.md` and `docs/RISK_REGISTER.md`  
 **Creative Studio record:** `docs/creative-studio/CS-00.md` and `docs/creative-studio/ADDENDUM.md` (provisional: Nano Banana 2.1 for images, Omni 1.2 Flash for generative video, existing OpenAI chat unchanged)  
 **No automatic next milestone.** Resume only upon explicit owner authorization.

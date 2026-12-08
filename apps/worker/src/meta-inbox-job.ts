@@ -1,8 +1,12 @@
 import {
+  assertMediaBelongsToOrganization,
   getInboxEventById,
   getReplyAgentForAccount,
   getReplyAgentWithAccountById,
+  isAllowedImageMimeType,
+  listRecentPublishedPostsForAgent,
   loadPromotedWebsiteContext,
+  readOrganizationMedia,
   replyToComment,
   resolveMessengerSendPageId,
   sendMessengerText,
@@ -10,6 +14,51 @@ import {
 } from "@socialbd/db";
 
 import { generateAgentReply } from "./openai-agent-reply";
+
+const MAX_POST_IMAGES = 2;
+const MAX_IMAGE_BYTES = 4_000_000;
+
+async function loadPublishedPostContext(input: {
+  organizationId: string;
+  connectedAccountId: string;
+}) {
+  const posts = await listRecentPublishedPostsForAgent({
+    organizationId: input.organizationId,
+    connectedAccountId: input.connectedAccountId,
+    limit: 8,
+  });
+
+  const lines = posts.map((row, index) => {
+    const when = row.publishedAt ? row.publishedAt.toISOString() : "unknown time";
+    const caption = row.body.trim() || "(no caption)";
+    return `${index + 1}. Published ${when}\n${caption}`;
+  });
+
+  const images: Array<{ mimeType: string; base64: string }> = [];
+  for (const row of posts) {
+    if (images.length >= MAX_POST_IMAGES) break;
+    if (!row.mediaPath || !row.mediaMimeType || !isAllowedImageMimeType(row.mediaMimeType)) {
+      continue;
+    }
+    try {
+      assertMediaBelongsToOrganization(row.mediaPath, input.organizationId);
+      const buffer = await readOrganizationMedia(row.mediaPath);
+      if (buffer.byteLength > MAX_IMAGE_BYTES) continue;
+      images.push({
+        mimeType: row.mediaMimeType,
+        base64: buffer.toString("base64"),
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Could not read post image.";
+      console.warn(`[worker] Skipped post image ${row.id}: ${message}`);
+    }
+  }
+
+  return {
+    postContext: lines.join("\n\n"),
+    postImages: images,
+  };
+}
 
 export async function processMetaInboxJob(eventId: string) {
   const event = await getInboxEventById(eventId);
@@ -64,6 +113,20 @@ export async function processMetaInboxJob(eventId: string) {
     console.warn(`[worker] Page website context unavailable for ${eventId}: ${message}`);
   }
 
+  let postContext = "";
+  let postImages: Array<{ mimeType: string; base64: string }> = [];
+  try {
+    const loaded = await loadPublishedPostContext({
+      organizationId: account.organizationId,
+      connectedAccountId: account.id,
+    });
+    postContext = loaded.postContext;
+    postImages = loaded.postImages;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Published post lookup failed.";
+    console.warn(`[worker] Post context unavailable for ${eventId}: ${message}`);
+  }
+
   try {
     const replyText = await generateAgentReply({
       systemPrompt: agent.systemPrompt,
@@ -73,6 +136,8 @@ export async function processMetaInboxJob(eventId: string) {
       channelName: account.displayName,
       eventType: event.eventType,
       websiteContext,
+      postContext,
+      postImages,
     });
 
     if (event.eventType === "messenger") {

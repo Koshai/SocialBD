@@ -6,6 +6,8 @@ type AgentReplyInput = {
   channelName: string;
   eventType: string;
   websiteContext?: string;
+  postContext?: string;
+  postImages?: Array<{ mimeType: string; base64: string }>;
 };
 
 function getOpenAiConfig() {
@@ -40,8 +42,8 @@ export async function generateAgentReply(input: AgentReplyInput) {
     },
     body: JSON.stringify({
       model,
-      temperature: 0.6,
-      max_tokens: 280,
+      temperature: 0.4,
+      max_tokens: 500,
       messages: [
         {
           role: "system",
@@ -56,14 +58,26 @@ ${
     ? `Business website text from the page bio, description, or website field only:
 ${input.websiteContext}
 
-Answer from this text when it covers the question. If it does not, say you will confirm with the business. Do not browse, quote, or recommend any website that is not in this text.`
-    : "No page website text was loaded. Do not invent product or policy details from other websites."
+Answer from this text when it covers the question. Do not browse, quote, or recommend any website that is not in this text.`
+    : "No page website text was loaded. Do not invent details from other websites."
+}
+${
+  input.postContext
+    ? `Recent posts this page published. Captions are below. Attached images are the post graphics; prices and package names are often only in the image. Use them when the customer asks about a post, offer, or package. If these posts do not contain the answer, say you will confirm. Do not invent prices or packages.
+${input.postContext}`
+    : "No recent published posts were loaded. Do not invent offers from posts you were not given."
 }
 Reply with the message text only — no quotes or labels.`,
         },
         {
           role: "user",
-          content: input.incomingText,
+          content: [
+            { type: "text", text: input.incomingText },
+            ...(input.postImages ?? []).map((image) => ({
+              type: "image_url" as const,
+              image_url: { url: `data:${image.mimeType};base64,${image.base64}` },
+            })),
+          ],
         },
       ],
     }),

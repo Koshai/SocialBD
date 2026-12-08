@@ -628,6 +628,33 @@ export async function duplicatePosts(input: {
   return created;
 }
 
+export async function listRecentPublishedPostsForAgent(input: {
+  organizationId: string;
+  connectedAccountId: string;
+  limit?: number;
+}) {
+  const limit = Math.min(Math.max(input.limit ?? 8, 1), 12);
+  return db
+    .select({
+      id: post.id,
+      body: post.body,
+      mediaPath: post.mediaPath,
+      mediaMimeType: post.mediaMimeType,
+      publishedAt: post.publishedAt,
+      externalPostId: post.externalPostId,
+    })
+    .from(post)
+    .where(
+      and(
+        eq(post.organizationId, input.organizationId),
+        eq(post.connectedAccountId, input.connectedAccountId),
+        eq(post.status, "published"),
+      ),
+    )
+    .orderBy(desc(post.publishedAt), desc(post.createdAt))
+    .limit(limit);
+}
+
 export async function listDueScheduledPostIds(limit = 50) {
   const now = new Date();
   const rows = await db

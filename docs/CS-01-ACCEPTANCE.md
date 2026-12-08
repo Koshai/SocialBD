@@ -1,6 +1,6 @@
 # CS-01 acceptance report
 
-**State:** Not accepted. Infrastructure is in place. Product characterization of Ideas and Create Post is blocked.  
+**State:** CS-01A is a local submitted checkpoint (`fbe854b`), not accepted. CS-01B adds authenticated fixtures and is not accepted. CS-01C through CS-01F and CS-02 are not started.  
 **Branch:** `feat/cs-01-test-foundation`  
 **Base:** `669297e1bc8920059e7e11e326bfa6777c8ad7dd` (CS-00). Remote main at session start: `b0fcb45529b0ed2cb7643faa4a08f59f074df13b`. Local `main` left at `b860ec0`.  
 **Date:** 2026-12-07  
@@ -80,6 +80,39 @@ Login screenshots were written under Playwright `test-results` for desktop and m
 ## Architecture
 
 Refinements for later packages are in `docs/creative-studio/ARCHITECTURE.md` under "CS-01 architecture refinements". They were not implemented.
+
+## Package split
+
+| Id | Scope | State |
+| --- | --- | --- |
+| CS-01A | Runner, guards, public login, red R16 test | Submitted locally as `fbe854b`. Not accepted. |
+| CS-01B | Synthetic users, real sign-in, workspace and cross-tenant HTTP checks | This change. Not accepted. |
+| CS-01C | Ideas behavior | Not started |
+| CS-01D | Create Post behavior | Not started |
+| CS-01E | Visual matrix and accessibility beyond the login baseline | Not started |
+| CS-01F | Integrated acceptance | Not started |
+
+## CS-01B fixtures
+
+`node tests/harness/seed-cs01.mjs` with `QUEUEORA_CS01=1`, `DATABASE_URL` ending in `:5436/queueora_cs01`, `MEDIA_STORAGE_PATH` containing `queueora-cs01-media`, and an empty `OPENAI_API_KEY`. The script does not load the repository `.env`. Playwright `globalSetup` runs it before browser tests.
+
+| Id | Role |
+| --- | --- |
+| `cs01-org-a` / `cs01-user-owner-a` | Owner. Also a member of org B. |
+| `cs01-user-member-a` | Member of org A only. |
+| `cs01-org-b` / `cs01-user-owner-b` | Owner of org B only. |
+
+Emails are `cs01-owner-a@example.test`, `cs01-member-a@example.test`, and `cs01-owner-b@example.test`. The shared synthetic password is in `tests/fixtures/cs01-ids.ts`. It is not a production credential. Users are inserted with `email_verified=true` using Better Auth's password hash, then the browser signs in through `/login`. There is no cookie forge and no auth bypass.
+
+Each org has one synthetic Facebook row (`access_token` value `fixture-not-a-token`), one gallery PNG, one idea, and one draft post.
+
+Reset is the same seed command. Teardown of the containers is `node tests/harness/teardown-cs01.mjs`, which removes only `queueora-cs01-pg` and `queueora-cs01-valkey`.
+
+The Next test server is started with `node --import ../../tests/harness/block-outbound.mjs`, which rejects `fetch` to any host other than loopback. Playwright aborts browser requests that are not loopback. Provider keys in the server env are empty strings, which Next will not replace from `.env`.
+
+## Audit drift
+
+The 71-advisory count was produced by `pnpm audit` on the frozen tree **before** Vitest and Playwright were installed. CS-01 devDependencies are not the source of the three-advisory increase over M0A's 68. M0A did not record GHSA ids, so which three advisories were added, and whether they are new publications or a resolver change inside the pre-existing lockfile, is **inconclusive**. The critical set is still `next`, `better-auth`, `shell-quote`, and `cross-spawn`. No upgrade was applied.
 
 ## Reviewer
 

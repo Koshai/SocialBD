@@ -1,6 +1,6 @@
 # Testing standard
 
-CS-01 added a development-only runner. `pnpm test` is Vitest for unit, component, and visual-utility tests. It is not acceptance of the product. See `docs/CS-01-ACCEPTANCE.md`.
+CS-01A added Vitest and Playwright. CS-01B adds `tests/harness/seed-cs01.mjs` for two synthetic organizations. `pnpm test` is not product acceptance. `pnpm test:security` stays red on R16. See `docs/CS-01-ACCEPTANCE.md`.
 
 ## Layers
 

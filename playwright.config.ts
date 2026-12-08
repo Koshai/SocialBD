@@ -1,10 +1,19 @@
+import path from "node:path";
+
 import { defineConfig, devices } from "@playwright/test";
+
+process.env.OPENAI_API_KEY = "";
+process.env.RESEND_API_KEY = "";
+process.env.META_APP_SECRET = "";
+process.env.LINKEDIN_CLIENT_SECRET = "";
 
 const port = 3011;
 
 export default defineConfig({
   testDir: "tests/e2e",
+  globalSetup: "./tests/harness/global-setup.ts",
   fullyParallel: false,
+  workers: 1,
   retries: 0,
   timeout: 60_000,
   use: {
@@ -16,7 +25,7 @@ export default defineConfig({
     launchOptions: { args: ["--force-device-scale-factor=1"] },
   },
   webServer: {
-    command: "pnpm exec next start -H 127.0.0.1 -p 3011",
+    command: "node --import ../../tests/harness/block-outbound.mjs ./node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3011",
     cwd: "apps/web",
     url: `http://127.0.0.1:${port}/login`,
     reuseExistingServer: false,
@@ -30,13 +39,20 @@ export default defineConfig({
       LINKEDIN_CLIENT_SECRET: "",
       DATABASE_URL: "postgresql://postgres:postgres@127.0.0.1:5436/queueora_cs01",
       REDIS_URL: "redis://127.0.0.1:6381",
-      MEDIA_STORAGE_PATH: "storage/queueora-cs01-media",
+      MEDIA_STORAGE_PATH: path.resolve("storage/queueora-cs01-media"),
       BETTER_AUTH_SECRET: "cs01-local-test-secret-not-a-credential",
       BETTER_AUTH_URL: `http://127.0.0.1:${port}`,
     },
   },
   projects: [
-    { name: "desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 } },
-    { name: "mobile", use: { ...devices["Pixel 5"], deviceScaleFactor: 1 } },
+    {
+      name: "desktop",
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 },
+    },
+    {
+      name: "mobile",
+      testMatch: /public-routes/,
+      use: { ...devices["Pixel 5"], deviceScaleFactor: 1 },
+    },
   ],
 });

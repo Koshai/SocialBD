@@ -13,6 +13,8 @@
     "test:e2e": "playwright test",
     "test:visual": "vitest run tests/visual",
     "test:security": "vitest run tests/security",
+    "test:cs01:reset": "node tests/harness/seed-cs01.mjs",
+    "test:cs01:teardown": "node tests/harness/teardown-cs01.mjs",
     "test:regression": "vitest run tests/unit tests/component tests/visual tests/integration && playwright test && vitest run tests/security",
     "format": "prettier --write \"**/*.{ts,tsx,js,json,md,css}\"",
     "db:migrate": "pnpm --filter @socialbd/db db:migrate",

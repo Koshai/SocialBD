@@ -1,6 +1,6 @@
 # Regression policy
 
-CS-01 established a partial suite. `pnpm test` (twice on 2026-12-07) passed 9 tests. `pnpm test:integration` passed 3 guard tests. `pnpm test:security` fails on R16 and must stay failing. `pnpm test:e2e` covers signed-out login and the dashboard redirect only. Ideas, Create Post, approval, scheduling, and gallery behavior have no executed browser characterization. Login screenshots are evidence, not goldens. Lint remains red from M0A.
+CS-01A and CS-01B established a partial suite. Authenticated navigation is not Ideas or Create Post acceptance. `pnpm test` (twice on 2026-12-07) passed 9 tests. `pnpm test:integration` passed 3 guard tests. `pnpm test:security` fails on R16 and must stay failing. `pnpm test:e2e` covers signed-out login and the dashboard redirect only. Ideas, Create Post, approval, scheduling, and gallery behavior have no executed browser characterization. Login screenshots are evidence, not goldens. Lint remains red from M0A.
 
 ## Cumulative protection
 

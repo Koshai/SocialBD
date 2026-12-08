@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { chatCompletion, getOpenAiConfig } from "../../apps/web/src/lib/openai-client";
+import { generatePostCaption } from "../../apps/web/src/lib/openai-caption";
 import { brainstormContentIdeas, generateContentIdea } from "../../apps/web/src/lib/openai-ideas";
 
 function jsonResponse(content: string, status = 200) {
@@ -39,6 +40,22 @@ describe("existing idea provider parsing", () => {
     global.fetch = async () =>
       new Response(JSON.stringify({ error: { message: "synthetic provider error" } }), { status: 503 });
     await expect(chatCompletion({ messages: [{ role: "user", content: "x" }] })).rejects.toThrow(/synthetic provider error/);
+  });
+
+  it("builds a caption request from tone, language, and brief", async () => {
+    process.env.OPENAI_API_KEY = "unit-only-key";
+    let seen = "";
+    global.fetch = async (_url, init) => {
+      seen = String(init && "body" in init ? init.body : "");
+      return jsonResponse("CS01 caption fixture");
+    };
+    await expect(
+      generatePostCaption({ brief: "CS01-MODE:caption", tone: "promotional", language: "bn" }),
+    ).resolves.toBe("CS01 caption fixture");
+    expect(seen).toContain("promotional");
+    expect(seen).toContain("Language: bn");
+    expect(seen).toContain("Brief: CS01-MODE:caption");
+    await expect(generatePostCaption({ brief: "  ", tone: "casual", language: "en" })).rejects.toThrow(/first/);
   });
 
   it("has no request timeout in the current client", () => {

@@ -1,6 +1,6 @@
 # CS-01C Ideas characterization
 
-**State:** submitted, not accepted. This is not production acceptance and not Create Post acceptance.
+**State:** accepted as Ideas characterization within the coverage below. This is not full Ideas product acceptance, visual acceptance, or production security acceptance. The Remove image control is not a passing UI test.
 
 The checkpoint continues `feat/cs-01-test-foundation` after CS-01B-R1 `0dcbe66`. Local `main` was not moved.
 

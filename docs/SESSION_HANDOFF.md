@@ -1,6 +1,6 @@
 # Session handoff
 
-**Project status:** CS-01C is submitted on `feat/cs-01-test-foundation` and is not accepted. CS-01A, CS-01B, and CS-01B-R1 are accepted as testing infrastructure only. Do not start CS-01D or CS-02.  
+**Project status:** CS-01D is submitted on `feat/cs-01-test-foundation` and is not accepted. CS-01C is accepted only as Ideas characterization within `docs/CS-01C-IDEAS.md`. Do not start CS-01E or CS-02. R21 remediation is required before CS-02.  
 **Governance status:** M0B closure remains in force for implementation  
 **Active implementation work package:** CS-01 test foundation. Not accepted.  
 **Approved next component:** NONE. Do not start CS-02.  

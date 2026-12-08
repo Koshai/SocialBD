@@ -120,13 +120,12 @@ export function parseConnectArgs(args) {
   if (!options || typeof options !== "object") {
     throw new Error("CS-01 blocked unsupported connection arguments.");
   }
-  if (options.path && options.port === undefined) {
+  if (typeof options.path === "string" && options.path.length > 0 && options.port === undefined) {
     return;
   }
   const host = options.host ?? options.hostname;
   const hasHost = typeof host === "string" && host.length > 0;
   const hasPort = options.port !== undefined && options.port !== null && options.port !== "";
-  if (!hasHost && !hasPort) return;
   if (!hasHost || !hasPort) {
     throw new Error("CS-01 blocked ambiguous TCP destination.");
   }

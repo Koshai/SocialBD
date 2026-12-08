@@ -4,6 +4,8 @@ import net from "node:net";
 
 import { parseConnectArgs, SYNTHETIC_OPENAI_KEY } from "./acceptance-env.mjs";
 
+globalThis.__CS01_ISOLATION = "preload";
+
 function isDotEnv(target) {
   const base = path.basename(String(target));
   return base === ".env" || base.startsWith(".env.");
@@ -57,6 +59,7 @@ function fixtureContent(mode) {
   }
   if (mode === "malformed") return "this is not json";
   if (mode === "empty") return "";
+  if (mode === "caption") return "CS01 caption fixture";
   return null;
 }
 
@@ -75,6 +78,9 @@ globalThis.fetch = async function (input, init) {
         status: 503,
         headers: { "content-type": "application/json" },
       });
+    }
+    if (mode === "broken") {
+      return new Response("not-json", { status: 200, headers: { "content-type": "text/plain" } });
     }
     const content = fixtureContent(mode);
     if (content === null) {

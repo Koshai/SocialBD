@@ -1,6 +1,6 @@
 # CS-01 acceptance report
 
-**State:** CS-01A (`fbe854b`), CS-01B (`b3e0d16`), and CS-01B-R1 (`0dcbe66`) are accepted as testing infrastructure only. That is not production application acceptance. CS-01C characterizes Ideas and is not accepted. CS-01D is not started.  
+**State:** CS-01A (`fbe854b`), CS-01B (`b3e0d16`), and CS-01B-R1 (`0dcbe66`) are accepted as testing infrastructure only. CS-01C (`33a7f83`) is accepted as Ideas characterization within the coverage in `docs/CS-01C-IDEAS.md`. That is not full Ideas product, visual, or production security acceptance. CS-01D is submitted and is not accepted.  
 **Branch:** `feat/cs-01-test-foundation`  
 **Base:** `669297e1bc8920059e7e11e326bfa6777c8ad7dd` (CS-00). Remote main at session start: `b0fcb45529b0ed2cb7643faa4a08f59f074df13b`. Local `main` left at `b860ec0`.  
 **Date:** 2026-12-07  
@@ -172,6 +172,19 @@ An earlier trio in the same session failed E2E because owner B's login was the 4
 
 Ideas characterization is `docs/CS-01C-IDEAS.md`. The harness corrections in that package are the socket argument parser, the sanitized typecheck and build wrapper, and the restored member workspace-list assertion. R21 is a new failing security test. R16 stays failing.
 
+## CS-01D
+
+Create Post characterization is `docs/CS-01D-COMPOSER.md`. Harness corrections are Vitest worker environment isolation and rejection of socket arguments that are not an identified local IPC path or an allow-listed loopback port. R16 and R21 stay failing. R22 is the caption-only save defect and was not fixed.
+
+2026-12-08 results after the composer tests were stable:
+
+| Cycle | test | integration | e2e | security | typecheck | build |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 20 passed, 5.0s | 9 passed, 4.2s | 35 passed, 48s | 2 failed, 2 passed, exit 1, 3.1s | exit 0, 8.7s, Cached 0 | exit 0, 22.5s, injected env (0), Cached 0 |
+| 2 | 20 passed, 4.8s | 9 passed, 4.2s | 35 passed, 45.6s | 2 failed, 2 passed, exit 1, 3.0s | exit 0, 8.5s, Cached 0 | exit 0, 22.3s, injected env (0), Cached 0 |
+
+Security failures are the R16 sibling prefix and the R21 foreign campaign. The worker-env test passed in both the integration and security workers, with dotenv `injected env (0)`.
+
 ## Reviewer
 
-Use a fresh context. Read this file. Run `pnpm test:cs01:setup`, then `pnpm test`, `pnpm test:integration`, `pnpm test:e2e` (desktop and mobile), and `pnpm test:security`. Security must fail on the sibling media path. Run `pnpm test:typecheck` and `pnpm test:build` and confirm `Cached: 0`. Then `pnpm test:cs01:teardown`. Confirm `apps/web/package.json` still pins `next` 16.2.6 and that no application route was added. Do not mark owner acceptance. Do not start CS-01C.
+Use a fresh context. Read this file and `docs/CS-01D-COMPOSER.md`. Run `pnpm test:cs01:setup`, then `pnpm test`, `pnpm test:integration`, `pnpm test:e2e`, and `pnpm test:security`. Security must fail on the sibling media path and the foreign campaign. Confirm the worker-env tests pass and that dotenv logs `injected env (0)`. Run `pnpm test:typecheck` and `pnpm test:build` and confirm `Cached: 0`. Then `pnpm test:cs01:teardown`. Confirm `next` is still 16.2.6 and that no application route was added. Do not mark owner acceptance. Do not start CS-01E or CS-02.

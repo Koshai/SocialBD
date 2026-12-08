@@ -1,15 +1,18 @@
 # Session handoff
 
-**Project status:** DORMANT  
-**Governance status:** M0B closure submitted  
+**Project status:** DORMANT (CS-00 discovery written; not accepted)  
+**Governance status:** M0B closure remains in force for implementation  
 **Active implementation work package:** NONE  
 **Approved next component:** NONE  
-**Application baseline:** `b860ec05a8bf3d1517b7bc12eb2d15e4fca344c4` unchanged  
+**Do not start CS-01** unless the owner approves that package in a new session.  
+**Verified remote baseline:** `b0fcb45529b0ed2cb7643faa4a08f59f074df13b` (`origin/main`, merge of PR #5). Local `main` was still `b860ec05a8bf3d1517b7bc12eb2d15e4fca344c4` and was not moved.  
+**Discovery branch:** `discovery/cs-00-creative-studio` (no upstream). Documentation only.  
 **Known risks:** preserved in `docs/M0A_BACKLOG.md` and `docs/RISK_REGISTER.md`  
+**Creative Studio record:** `docs/creative-studio/CS-00.md` and `docs/creative-studio/ADDENDUM.md` (provisional: Nano Banana 2.1 for images, Omni 1.2 Flash for generative video, existing OpenAI chat unchanged)  
 **No automatic next milestone.** Resume only upon explicit owner authorization.
 
-**Branch:** `governance/m0b-component-workflow`  
-**Date:** 2026-12-02
+**Previous branch:** `governance/m0b-component-workflow` at `816d9f4` (tree matches `origin/main`)  
+**Date:** 2026-12-07
 
 ## M0A record (still valid)
 

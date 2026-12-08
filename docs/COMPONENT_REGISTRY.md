@@ -1,6 +1,8 @@
 # Component registry
 
-Inventory only. A row does not authorize implementation. No row is accepted. Functional, visual, accessibility, and integration status are **unverified** because M0A and M0B did not execute those gates. Regression coverage is **none**. Evidence, accepted commit, and last verification date are empty. Design authority is empty because no Figma file is approved (D9). Contracts are not written.
+Inventory only. A row does not authorize implementation.
+
+Creative Studio ids in `docs/creative-studio/UI.md` and `docs/creative-studio/PACKAGES.md` are proposals from CS-00 (2026-12-07). They are not rows in this registry and are not approved work. No row is accepted. Functional, visual, accessibility, and integration status are **unverified** because M0A and M0B did not execute those gates. Regression coverage is **none**. Evidence, accepted commit, and last verification date are empty. Design authority is empty because no Figma file is approved (D9). Contracts are not written.
 
 Known limitation for every row: behavior was not exercised under this registry.
 

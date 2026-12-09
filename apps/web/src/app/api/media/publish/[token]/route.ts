@@ -1,4 +1,9 @@
-import { isAllowedImageMimeType, readOrganizationMedia, verifySignedMediaToken } from "@socialbd/db";
+import {
+  isAllowedImageMimeType,
+  parseCanonicalMediaPath,
+  readOrganizationMedia,
+  verifySignedMediaToken,
+} from "@socialbd/db";
 import { NextResponse } from "next/server";
 
 type RouteContext = {
@@ -11,6 +16,7 @@ export async function GET(_request: Request, context: RouteContext) {
 
   try {
     const relativePath = verifySignedMediaToken(token);
+    parseCanonicalMediaPath(relativePath);
     const buffer = await readOrganizationMedia(relativePath);
     const ext = relativePath.split(".").pop()?.toLowerCase();
     const mimeType =
@@ -20,9 +26,11 @@ export async function GET(_request: Request, context: RouteContext) {
           ? "image/gif"
           : ext === "webp"
             ? "image/webp"
-            : "image/jpeg";
+            : ext === "jpg" || ext === "jpeg"
+              ? "image/jpeg"
+              : null;
 
-    if (!isAllowedImageMimeType(mimeType)) {
+    if (!mimeType || !isAllowedImageMimeType(mimeType)) {
       return new NextResponse("Not found", { status: 404 });
     }
 
@@ -30,6 +38,7 @@ export async function GET(_request: Request, context: RouteContext) {
       headers: {
         "Content-Type": mimeType,
         "Cache-Control": "private, max-age=300",
+        "X-Content-Type-Options": "nosniff",
       },
     });
   } catch {

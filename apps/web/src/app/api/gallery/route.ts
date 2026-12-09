@@ -3,10 +3,12 @@ import {
   getMediaMaxBytes,
   isAllowedImageMimeType,
   listWorkspaceGalleryImages,
+  removeUnassociatedMedia,
   saveOrganizationMedia,
 } from "@socialbd/db";
 import { NextResponse } from "next/server";
 
+import { readBoundedFormData } from "@/lib/bounded-form";
 import { requireActiveOrganization } from "@/lib/dashboard-session";
 import { isGalleryCategory } from "@/lib/idea-gallery";
 import { serializeWorkspaceGalleryImage } from "@/lib/workspace-gallery-api";
@@ -34,9 +36,11 @@ export async function POST(request: Request) {
 
   let formData: FormData;
   try {
-    formData = await request.formData();
-  } catch {
-    return NextResponse.json({ error: "Invalid upload." }, { status: 400 });
+    formData = await readBoundedFormData(request);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Invalid upload.";
+    const status = message === "Upload is too large." ? 413 : 400;
+    return NextResponse.json({ error: message }, { status });
   }
 
   const file = formData.get("file");
@@ -64,14 +68,20 @@ export async function POST(request: Request) {
   try {
     const buffer = Buffer.from(await file.arrayBuffer());
     const saved = await saveOrganizationMedia({ organizationId, buffer, mimeType });
-    const image = await createWorkspaceGalleryImage({
-      organizationId,
-      uploadedByUserId: userId,
-      name: name || file.name.replace(/\.[^.]+$/, "") || "Uploaded image",
-      category: categoryRaw,
-      mediaPath: saved.relativePath,
-      mediaMimeType: saved.mimeType,
-    });
+    let image;
+    try {
+      image = await createWorkspaceGalleryImage({
+        organizationId,
+        uploadedByUserId: userId,
+        name: name || file.name.replace(/\.[^.]+$/, "") || "Uploaded image",
+        category: categoryRaw,
+        mediaPath: saved.relativePath,
+        mediaMimeType: saved.mimeType,
+      });
+    } catch (error) {
+      await removeUnassociatedMedia(saved.relativePath, organizationId);
+      throw error;
+    }
 
     return NextResponse.json({ image: serializeWorkspaceGalleryImage(image) });
   } catch (error) {

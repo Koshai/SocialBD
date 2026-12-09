@@ -1,5 +1,5 @@
 import {
-  assertMediaBelongsToOrganization,
+  requireOwnedStoredImage,
   countPendingApprovalPosts,
   countPostsByStatus,
   countScheduledPosts,
@@ -156,14 +156,15 @@ export async function POST(request: Request) {
     );
   }
 
+  let storedMime = mediaMimeType;
   if (mediaPath) {
-    try {
-      assertMediaBelongsToOrganization(mediaPath, organizationId);
-    } catch {
-      return NextResponse.json({ error: "Invalid image. Upload again." }, { status: 400 });
-    }
     if (!mediaMimeType) {
       return NextResponse.json({ error: "Image type is missing. Upload again." }, { status: 400 });
+    }
+    try {
+      storedMime = await requireOwnedStoredImage(mediaPath, organizationId, mediaMimeType);
+    } catch {
+      return NextResponse.json({ error: "Invalid image. Upload again." }, { status: 400 });
     }
   }
 
@@ -174,7 +175,7 @@ export async function POST(request: Request) {
       createdByUserId: userId,
       body,
       mediaPath,
-      mediaMimeType,
+      mediaMimeType: storedMime,
       scheduledAt: publishNow ? null : scheduledAt,
       submitForApproval: wantsApprovalFlow && !wantsDraftOnly,
     });

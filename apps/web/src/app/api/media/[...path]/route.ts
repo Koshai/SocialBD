@@ -14,7 +14,17 @@ type RouteContext = {
 export async function GET(_request: Request, context: RouteContext) {
   const { organizationId } = await requireActiveOrganization();
   const { path: segments } = await context.params;
-  const relativePath = segments.map(decodeURIComponent).join("/");
+  let relativePath: string;
+  try {
+    relativePath = segments.map((segment) => {
+      if (segment.includes("%")) {
+        throw new Error("Invalid media path.");
+      }
+      return decodeURIComponent(segment);
+    }).join("/");
+  } catch {
+    return NextResponse.json({ error: "Not found." }, { status: 404 });
+  }
 
   try {
     assertMediaBelongsToOrganization(relativePath, organizationId);
@@ -32,9 +42,11 @@ export async function GET(_request: Request, context: RouteContext) {
           ? "image/gif"
           : ext === "webp"
             ? "image/webp"
-            : "image/jpeg";
+            : ext === "jpg" || ext === "jpeg"
+              ? "image/jpeg"
+              : null;
 
-    if (!isAllowedImageMimeType(mimeType)) {
+    if (!mimeType || !isAllowedImageMimeType(mimeType)) {
       return NextResponse.json({ error: "Not found." }, { status: 404 });
     }
 
@@ -42,6 +54,7 @@ export async function GET(_request: Request, context: RouteContext) {
       headers: {
         "Content-Type": mimeType,
         "Cache-Control": "private, max-age=3600",
+        "X-Content-Type-Options": "nosniff",
       },
     });
   } catch {

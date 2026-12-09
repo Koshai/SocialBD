@@ -3,7 +3,7 @@ import {
   getPostDetail,
   reschedulePost,
   updateEditablePost,
-  assertMediaBelongsToOrganization,
+  requireOwnedStoredImage,
 } from "@socialbd/db";
 import { NextResponse } from "next/server";
 
@@ -116,12 +116,15 @@ export async function PATCH(request: Request, context: RouteContext) {
     return NextResponse.json({ error: "LinkedIn is not enabled." }, { status: 400 });
   }
 
+  let storedMime = mediaMimeType;
   if (mediaPath) {
+    if (!mediaMimeType) {
+      return NextResponse.json({ error: "Image type is missing. Upload again." }, { status: 400 });
+    }
     try {
-      assertMediaBelongsToOrganization(mediaPath, organizationId);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Invalid media.";
-      return NextResponse.json({ error: message }, { status: 400 });
+      storedMime = await requireOwnedStoredImage(mediaPath, organizationId, mediaMimeType);
+    } catch {
+      return NextResponse.json({ error: "Invalid image. Upload again." }, { status: 400 });
     }
   }
 
@@ -132,7 +135,7 @@ export async function PATCH(request: Request, context: RouteContext) {
       connectedAccountId,
       body: caption,
       mediaPath,
-      mediaMimeType,
+      mediaMimeType: storedMime,
       scheduledAt,
     });
 

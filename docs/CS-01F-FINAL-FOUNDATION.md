@@ -1,6 +1,6 @@
 # CS-01F final integrated foundation
 
-Submitted, not accepted. This closes the testing-foundation series. It is not visual design acceptance, Figma fidelity, complete accessibility compliance, or production application acceptance.
+Accepted as testing infrastructure and existing application characterization at `4b95b68`. This is not production application acceptance, security acceptance, accessibility compliance, visual design acceptance, or Figma fidelity. No screenshot is an owner-approved regression reference.
 
 CS-01E (`a490bb0`) is accepted as visual characterization infrastructure within `docs/CS-01E-VISUAL.md`. That acceptance does not promote any screenshot to an owner-approved regression reference.
 
@@ -14,7 +14,7 @@ CS-01E (`a490bb0`) is accepted as visual characterization infrastructure within 
 | CS-01C | `33a7f83` | Ideas characterization accepted within `docs/CS-01C-IDEAS.md` |
 | CS-01D | `15227fd` | Create Post characterization accepted within `docs/CS-01D-COMPOSER.md` |
 | CS-01E | `a490bb0` | Visual characterization infrastructure accepted within its verified scope |
-| CS-01F | this commit | Submitted, not accepted |
+| CS-01F | `4b95b68` | Accepted as the testing foundation within the verified scope |
 
 ## What changed in CS-01F
 

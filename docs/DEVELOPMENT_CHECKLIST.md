@@ -50,7 +50,8 @@ Check an item only when `docs/ACCEPTANCE.md` is satisfied. M0A does not check pr
 - [x] CS-01C Ideas characterization accepted within `docs/CS-01C-IDEAS.md` only
 - [x] CS-01D Create Post characterization accepted within `docs/CS-01D-COMPOSER.md` only
 - [x] CS-01E visual characterization infrastructure accepted within `docs/CS-01E-VISUAL.md` only
-- [x] CS-01F final foundation submitted locally (not accepted, not pushed)
+- [x] CS-01 testing foundation accepted at `4b95b68` within verified scope only
+- [ ] SEC-01 proposed. Not started.
 - [ ] Screenshots of Ideas and Create Post
 - [ ] Owner acceptance
 

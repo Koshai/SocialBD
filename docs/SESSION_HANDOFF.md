@@ -1,9 +1,9 @@
 # Session handoff
 
-**Project status:** CS-01F is submitted on `feat/cs-01-test-foundation` and is not accepted. CS-01E is accepted only as visual characterization infrastructure within `docs/CS-01E-VISUAL.md`. Do not start CS-02, security remediation, or Creative Studio. R21 remediation is required before CS-02.  
+**Project status:** CS-01 is accepted as testing infrastructure and characterization at `4b95b68`. That is not production, security, accessibility, visual design, or Figma acceptance. **Proposed next component:** SEC-01. Do not start SEC-01, SEC-02, SEC-03, FIX-01, FIX-02, CS-02, or dependency remediation until the owner authorizes that package. R21 remains open.  
 **Governance status:** M0B closure remains in force for implementation  
 **Active implementation work package:** CS-01 test foundation. Not accepted.  
-**Approved next component:** NONE. Do not start CS-02.  
+**Approved next component:** none started. SEC-01 is proposed only.  
 **Verified remote baseline:** `b0fcb45529b0ed2cb7643faa4a08f59f074df13b` (`origin/main`). Local `main` remains `b860ec05a8bf3d1517b7bc12eb2d15e4fca344c4`.  
 **Branch:** `feat/cs-01-test-foundation` from `669297e`. Not pushed.  
 **Report:** `docs/CS-01-ACCEPTANCE.md`  

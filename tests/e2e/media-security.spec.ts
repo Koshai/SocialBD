@@ -2,7 +2,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 
 import { acceptanceEnv } from "../harness/acceptance-env.mjs";
-import { orgA, ownerA } from "../fixtures/cs01-ids";
+import { orgA, ownerA, postA } from "../fixtures/cs01-ids";
 import { expect, test } from "./harness";
 
 const require = createRequire(path.resolve("package.json"));
@@ -25,8 +25,23 @@ test("owner upload, foreign denial, and signed retrieval stay inside the workspa
   expect(preview.headers()["x-content-type-options"]).toBe("nosniff");
   expect(preview.headers()["content-type"]).toContain("image/png");
 
-  const anon = await fetch(new URL(saved.previewUrl, "http://127.0.0.1:3011"), { redirect: "manual" });
-  expect(anon.status).toBe(404);
+  const empty = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+  expect(await empty.cookies()).toEqual([]);
+  const anonResponse = await empty.request.get(saved.previewUrl, { maxRedirects: 0 });
+  expect(anonResponse.status()).toBe(404);
+  expect(anonResponse.headers()["content-type"] ?? "").not.toContain("image/");
+  const anonPage = await empty.newPage();
+  let anonCookie = "missing-request";
+  anonPage.on("request", (request) => {
+    if (request.url().includes("/api/media/")) anonCookie = request.headers()["cookie"] ?? "";
+  });
+  const navigated = await anonPage.goto(saved.previewUrl, { waitUntil: "commit" });
+  expect(anonCookie).toBe("");
+  expect(navigated?.status()).toBe(404);
+  await empty.close();
+
+  const ownerPreview = await page.request.get(saved.previewUrl);
+  expect(ownerPreview.headers()["cache-control"]).toContain("no-store");
 
   const ownerB = await browser.newContext({ storageState: "tests/.auth/owner-b.json" });
   const foreign = await ownerB.request.get(saved.previewUrl);
@@ -84,10 +99,23 @@ test("owner upload, foreign denial, and signed retrieval stay inside the workspa
   expect(ok.headers()["x-content-type-options"]).toBe("nosniff");
   const tampered = await page.request.get(`${tokenPath}x`);
   expect(tampered.status()).toBe(404);
+  const expired = createSignedMediaUrl(saved.mediaPath, -1_000);
+  expect((await page.request.get(new URL(expired).pathname)).status()).toBe(404);
+  const malformed = await page.request.get("/api/media/publish/not-a-token");
+  expect(malformed.status()).toBe(404);
+  const unsafe = createSignedMediaUrl(`${orgA.id}/../${orgA.id}/dot.png`);
+  expect((await page.request.get(new URL(unsafe).pathname)).status()).toBe(404);
 
   const pool = new Pool({ connectionString: acceptanceEnv().DATABASE_URL });
   const posts = await pool.query("select id from post where body = $1", ["bad mime"]);
   expect(posts.rowCount).toBe(0);
+  const before = await pool.query("select body from post where id = $1", [postA]);
+  const edit = await page.request.patch(`/api/posts/${postA}`, {
+    data: { body: "should-not-stick", mediaPath: saved.mediaPath, mediaMimeType: "image/jpeg" },
+  });
+  expect(edit.status()).toBe(400);
+  const after = await pool.query("select body from post where id = $1", [postA]);
+  expect(after.rows[0]?.body).toBe(before.rows[0]?.body);
   await pool.end();
   expect(ownerA.id).toBeTruthy();
 });

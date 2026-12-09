@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+
 import sharp, { type Metadata } from "sharp";
 
 const ALLOWED_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
@@ -21,14 +23,15 @@ const waitingLimit = 4;
 const waitMs = 2_000;
 let active = 0;
 const waiters: Array<() => void> = [];
+const admission = new AsyncLocalStorage<true>();
 
 export function imageAdmissionLimits() {
   return { active: activeLimit, waiting: waitingLimit, waitMs };
 }
 
-/** Process-local. A second call on the same async chain does not take another slot. */
+/** Process-local. A nested call on the same async chain does not take another slot. */
 export async function withImageAdmission<T>(run: () => Promise<T>): Promise<T> {
-  if (admissionDepth > 0) return run();
+  if (admission.getStore()) return run();
   if (active >= activeLimit && waiters.length >= waitingLimit) {
     throw new Error("Image processing is busy.");
   }
@@ -47,17 +50,13 @@ export async function withImageAdmission<T>(run: () => Promise<T>): Promise<T> {
     });
   }
   active += 1;
-  admissionDepth += 1;
   try {
-    return await run();
+    return await admission.run(true, run);
   } finally {
-    admissionDepth -= 1;
     active -= 1;
     waiters.shift()?.();
   }
 }
-
-let admissionDepth = 0;
 
 const FORMAT_MIME = {
   jpeg: "image/jpeg",

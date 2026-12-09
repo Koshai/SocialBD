@@ -54,7 +54,7 @@ Check an item only when `docs/ACCEPTANCE.md` is satisfied. M0A does not check pr
 - [x] SEC-01 accepted at `b416cdd` as partial dependency remediation only. Not complete dependency security, production security, deployment, visual design, or product acceptance. See `docs/SEC-01-DEPENDENCY-SECURITY.md`.
 - [ ] SEC-01A proposed only. Better Auth compatibility and security. Production release gate. Not started. Advisories not patched.
 - [ ] SEC-01B proposed only. Vitest and Tinypool. Not started. Advisories not patched.
-- [x] SEC-02 local media containment submitted, with SEC-02-R1 closure corrections. Not owner-accepted. Not pushed. See `docs/SEC-02-MEDIA-SECURITY.md`.
+- [x] SEC-02 local media containment submitted, with SEC-02-R1 closure corrections including a fresh web production build. Not owner-accepted. Not pushed. See `docs/SEC-02-MEDIA-SECURITY.md`.
 - [ ] SEC-03 not started. Tenant relationship integrity.
 - [ ] Screenshots of Ideas and Create Post
 - [ ] Owner acceptance

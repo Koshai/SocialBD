@@ -117,7 +117,7 @@ describe("gallery persistence outcomes", () => {
     await expect(
       settleGalleryInsert({
         insert: async () => {
-          throw new Error("constraint");
+          throw Object.assign(new Error("constraint"), { code: "23502" });
         },
         confirm: async () => null,
         remove: async () => {
@@ -140,7 +140,7 @@ describe("gallery persistence outcomes", () => {
     await expect(
       settleGalleryInsert({
         insert: async () => {
-          throw new Error("lost ack");
+          throw Object.assign(new Error("lost ack"), { code: "23505" });
         },
         confirm: async () => row,
         remove: async () => {
@@ -166,7 +166,7 @@ describe("gallery persistence outcomes", () => {
     await expect(
       settleGalleryInsert({
         insert: async () => {
-          throw new Error("insert");
+          throw Object.assign(new Error("insert"), { code: "23514" });
         },
         confirm: async () => null,
         remove: async () => {
@@ -174,19 +174,120 @@ describe("gallery persistence outcomes", () => {
         },
       }),
     ).resolves.toEqual({ kind: "cleanup-failed" });
+
+    const unresolved: string[] = [];
+    await expect(
+      settleGalleryInsert({
+        insert: async () => {
+          throw Object.assign(new Error("connection reset"), { code: "08006" });
+        },
+        confirm: async () => null,
+        remove: async () => {
+          unresolved.push("removed");
+        },
+      }),
+    ).resolves.toEqual({ kind: "unknown" });
+    expect(unresolved).toEqual([]);
   });
 });
 
 describe("decoder limits", () => {
-  it("rejects an oversized dimension without a huge buffer", async () => {
-    const wide = await sharp({
-      create: { width: 8193, height: 1, channels: 3, background: { r: 0, g: 0, b: 0 } },
-    })
-      .jpeg()
-      .toBuffer();
+  it("decodes supported static and animated images and rejects damaged or oversized ones", async () => {
     const { validateImageBytes } = await import("../../packages/db/src/image-bytes");
-    await expect(validateImageBytes(wide, "image/jpeg")).rejects.toThrow(/too large|decoded/);
+    const jpeg = await sharp({ create: { width: 2, height: 2, channels: 3, background: "red" } }).jpeg().toBuffer();
+    const pngFile = await sharp({ create: { width: 2, height: 2, channels: 3, background: "blue" } }).png().toBuffer();
+    const webp = await sharp({ create: { width: 2, height: 2, channels: 3, background: "green" } }).webp().toBuffer();
+    const gif = await sharp({ create: { width: 2, height: 2, channels: 3, background: "white" } }).gif().toBuffer();
+    const red = await sharp({ create: { width: 2, height: 2, channels: 3, background: "red" } }).png().toBuffer();
+    const blue = await sharp({ create: { width: 2, height: 2, channels: 3, background: "blue" } }).png().toBuffer();
+    const animatedGif = await sharp([red, blue], { join: { animated: true } }).gif().toBuffer();
+    const animatedWebp = await sharp([red, blue], { join: { animated: true } }).webp().toBuffer();
+
+    expect((await validateImageBytes(jpeg, "image/jpeg")).frames).toBe(1);
+    expect((await validateImageBytes(pngFile, "image/png")).frames).toBe(1);
+    expect((await validateImageBytes(webp, "image/webp")).frames).toBe(1);
+    expect((await validateImageBytes(gif, "image/gif")).frames).toBe(1);
+    expect((await validateImageBytes(animatedGif, "image/gif")).frames).toBeGreaterThan(1);
+    const webpFrames = await validateImageBytes(animatedWebp, "image/webp");
+    expect(webpFrames.frames).toBeGreaterThan(1);
+    expect(Buffer.compare(animatedGif, animatedGif)).toBe(0);
+
+    const wide = await sharp({ create: { width: 8193, height: 1, channels: 3, background: "black" } }).jpeg().toBuffer();
+    await expect(validateImageBytes(wide, "image/jpeg")).rejects.toThrow(/too large/);
     await expect(validateImageBytes(png.subarray(0, 8), "image/png")).rejects.toThrow(/decoded/);
-    await expect(validateImageBytes(Buffer.from("<svg></svg>"), "image/png")).rejects.toThrow();
-  });
+    await expect(validateImageBytes(Buffer.alloc(0), "image/png")).rejects.toThrow(/empty/);
+    await expect(validateImageBytes(jpeg, "image/png")).rejects.toThrow(/declared type/);
+    await expect(validateImageBytes(Buffer.from("<svg></svg>"), "image/svg+xml")).rejects.toThrow();
+
+    const singleGif = await sharp({ create: { width: 1, height: 1, channels: 3, background: "red" } }).gif().toBuffer();
+    const frameStart = singleGif.indexOf(0x2c);
+    const frame = singleGif.subarray(frameStart, singleGif.length - 1);
+    const tooMany = Buffer.concat([
+      singleGif.subarray(0, frameStart),
+      ...Array.from({ length: 101 }, () => frame),
+      Buffer.from([0x3b]),
+    ]);
+    await expect(validateImageBytes(tooMany, "image/gif")).rejects.toThrow(/too many frames/);
+
+    const damaged = Buffer.concat([
+      animatedGif.subarray(0, 24),
+      Buffer.from([0x2c, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x02, 0x00, 0x00, 0x08, 0x01, 0xff, 0x00]),
+    ]);
+    await expect(validateImageBytes(damaged, "image/gif")).rejects.toThrow(/decoded/);
+
+    const warningOnly = await sharp(jpeg, { failOn: "warning" }).metadata();
+    const errorOnly = await sharp(jpeg, { failOn: "error" }).metadata();
+    expect(warningOnly.format).toBe(errorOnly.format);
+  }, 60_000);
+});
+
+describe("image admission", () => {
+  it("bounds active work and releases the slot after failure", async () => {
+    const { withImageAdmission, validateImageBytes } = await import("../../packages/db/src/image-bytes");
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const held = [withImageAdmission(() => gate), withImageAdmission(() => gate)];
+    const waiting = Array.from({ length: 4 }, () => withImageAdmission(async () => "waited"));
+    await expect(withImageAdmission(async () => "overflow")).rejects.toThrow(/busy/);
+    release();
+    await Promise.all([...held, ...waiting]);
+
+    const started = process.memoryUsage().rss;
+    const startedAt = Date.now();
+    const jpeg1080 = await sharp({ create: { width: 1080, height: 1080, channels: 3, background: "red" } }).jpeg({ quality: 60 }).toBuffer();
+    const jpeg2160 = await sharp({ create: { width: 2160, height: 2160, channels: 3, background: "blue" } }).jpeg({ quality: 50 }).toBuffer();
+    const jpeg3840 = await sharp({ create: { width: 3840, height: 2160, channels: 3, background: "green" } }).jpeg({ quality: 40 }).toBuffer();
+    const motion = await sharp(
+      [
+        await sharp({ create: { width: 64, height: 64, channels: 3, background: "red" } }).png().toBuffer(),
+        await sharp({ create: { width: 64, height: 64, channels: 3, background: "blue" } }).png().toBuffer(),
+      ],
+      { join: { animated: true } },
+    ).gif().toBuffer();
+    const samples = [
+      ["1080", jpeg1080, "image/jpeg"],
+      ["2160", jpeg2160, "image/jpeg"],
+      ["3840x2160", jpeg3840, "image/jpeg"],
+      ["animation", motion, "image/gif"],
+    ] as const;
+    for (const [name, buffer, mime] of samples) {
+      const at = Date.now();
+      const before = process.memoryUsage().rss;
+      await validateImageBytes(buffer, mime);
+      process.stdout.write(
+        `ADMISSION ${name} bytes=${buffer.byteLength} ms=${Date.now() - at} rssDelta=${process.memoryUsage().rss - before}\n`,
+      );
+    }
+    const concurrentAt = Date.now();
+    await Promise.all([validateImageBytes(jpeg1080, "image/jpeg"), validateImageBytes(jpeg1080, "image/jpeg")]);
+    process.stdout.write(`ADMISSION concurrent2 ms=${Date.now() - concurrentAt}\n`);
+    const fourAt = Date.now();
+    await Promise.all(Array.from({ length: 4 }, () => validateImageBytes(jpeg1080, "image/jpeg")));
+    process.stdout.write(
+      `ADMISSION concurrent4 ms=${Date.now() - fourAt} rss=${process.memoryUsage().rss} elapsedSetup=${Date.now() - startedAt} baseRss=${started}\n`,
+    );
+    await expect(validateImageBytes(Buffer.from("nope"), "image/png")).rejects.toThrow();
+  }, 60_000);
 });

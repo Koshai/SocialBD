@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -34,12 +35,17 @@ if (command === "build") {
     { env, stdio: "inherit", shell: true },
   );
   if (packages.status !== 0) process.exit(packages.status ?? 1);
+  fs.rmSync(path.resolve("apps/web/.next"), { recursive: true, force: true });
   const web = spawnSync(
     process.execPath,
     ["--import", preload, "./node_modules/next/dist/bin/next", "build"],
     { cwd: "apps/web", env: { ...env, CS01_PRELOAD_DOTENV_ONLY: "1" }, stdio: "inherit" },
   );
-  process.exit(web.status ?? 1);
+  if (web.status !== 0) process.exit(web.status ?? 1);
+  const buildId = fs.readFileSync(path.resolve("apps/web/.next/BUILD_ID"), "utf8").trim();
+  if (!buildId) process.exit(1);
+  process.stdout.write(`WEB_BUILD_ID ${buildId}\n`);
+  process.exit(0);
 }
 
 throw new Error("Use probe, typecheck, or build.");

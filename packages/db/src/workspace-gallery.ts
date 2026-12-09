@@ -72,9 +72,26 @@ export type GalleryPersistResult =
   | { kind: "inserted" | "kept"; image: WorkspaceGalleryImageRow }
   | { kind: "removed" | "cleanup-failed" | "unknown" };
 
+function postgresCode(error: unknown) {
+  let current: unknown = error;
+  for (let depth = 0; depth < 6 && current && typeof current === "object"; depth += 1) {
+    if ("code" in current && typeof current.code === "string" && /^\d{5}$/.test(current.code)) {
+      return current.code;
+    }
+    current = "cause" in current ? current.cause : undefined;
+  }
+  return undefined;
+}
+
+/** Statement abort that cannot commit. Connection and unknown failures are not in this set. */
+function definitiveDatabaseAbort(error: unknown) {
+  const code = postgresCode(error);
+  return code !== undefined && (code.startsWith("22") || code.startsWith("23"));
+}
+
 /**
- * Delete the new file only after a lookup shows the insert did not commit.
- * A lookup failure, or a row that exists, keeps the file.
+ * Delete the new file only after a definitive database abort and a lookup that finds no row.
+ * A null lookup after an unresolved insert keeps the file, because the earlier operation may still commit.
  */
 export async function settleGalleryInsert(input: {
   insert: () => Promise<WorkspaceGalleryImageRow>;
@@ -84,7 +101,10 @@ export async function settleGalleryInsert(input: {
   try {
     const image = await input.insert();
     return { kind: "inserted", image };
-  } catch {
+  } catch (error) {
+    if (!definitiveDatabaseAbort(error)) {
+      return { kind: "unknown" };
+    }
     try {
       const existing = await input.confirm();
       if (existing) return { kind: "kept", image: existing };

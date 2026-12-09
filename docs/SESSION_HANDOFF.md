@@ -4,7 +4,7 @@
 **Governance status:** M0B closure remains in force for implementation outside an authorized package  
 **Active implementation work package:** SEC-02-R1 closure correction on the submitted SEC-02 branch. Not owner-accepted. Report: `docs/SEC-02-MEDIA-SECURITY.md`.  
 **Approved next component:** none beyond SEC-02. SEC-01 is merged at `de1b0b5`. SEC-01A and SEC-01B stay proposed. SEC-01A remains a production release gate. Do not start SEC-01A, SEC-01B, SEC-03, FIX-01, FIX-02, or CS-02.  
-**Browser suites:** run `pnpm test:build` before `next start`. Known nonzero defect and security exits do not skip teardown.  
+**Browser suites:** `pnpm test:build` deletes `apps/web/.next`, builds `@socialbd/db` and `@socialbd/worker` through Turbo, then runs an uncached Next.js production build under the sanitized preload. `next start` uses that output. Known nonzero defect and security exits do not skip teardown.  
 **Verified remote baseline:** `de1b0b503a7b722b685becef0fcfb8ccae9b562b` (`origin/main`). Local `main` remains `b860ec05a8bf3d1517b7bc12eb2d15e4fca344c4` and was not reset.  
 **Branch:** `fix/sec-02-media-security` from `de1b0b5`. Not pushed.  
 **Report:** `docs/CS-01-ACCEPTANCE.md`  

@@ -1,6 +1,10 @@
 # SEC-01 dependency security
 
-Submitted local remediation. Not owner-accepted. Not pushed.
+**Owner acceptance:** SEC-01 is accepted as partial dependency security remediation at `b416cdd545ade496e8bed2666884e2ad7787ea69`. This is not complete dependency security acceptance, production security acceptance, deployment acceptance, visual design acceptance, or product acceptance. No further dependency remediation is authorized by that acceptance.
+
+Audit date: 2026-12-09. Unique advisories went from 77 to 14. Affected dependency paths went from 1,180 to 66. Final advisory-module records: 17. Final unique severity: critical 3, high 2, moderate 6, low 3. Unique advisories, paths, and module records are different counts. Unresolved findings stay open. GHSA-q2hr-2g5m-vwhr was removed by the brace-expansion 5.0.12 correction.
+
+Independently verified cumulative regression on the corrected lifecycle (production build before browser suites): 23 unit/component/visual utilities, 9 integration, 35 functional E2E, 45 visual (112 passing executions across those commands). Security 2 passed and 2 failed. Known defects 4 passed and 4 failed. Frozen-lockfile install succeeded. Clean uncached typecheck and build succeeded. Linux production packaging is unverified. Characterization captures that differed in any earlier comparison stay ineligible as visual references.
 
 Starting commit: `e505cb87bd64ea6eb77de93a6f2fb4c90f5b9043` (`origin/main` after pull request #6). Branch: `fix/sec-01-dependency-security`. Local `main` was left at `b860ec05a8bf3d1517b7bc12eb2d15e4fca344c4`.
 

@@ -1,12 +1,12 @@
 # Session handoff
 
-**Project status:** CS-01 is accepted and merged as testing infrastructure and characterization through GitHub pull request #6 at `e505cb8`. That is not production, security, accessibility, visual design, or Figma acceptance. **Active package:** SEC-01 dependency security remediation. Do not start SEC-02, SEC-03, FIX-01, FIX-02, CS-02, or Creative Studio. R21 remains open.  
-**Governance status:** M0B closure remains in force for implementation outside the authorized package  
-**Active implementation work package:** SEC-01 closure submitted locally as partial dependency remediation. Not owner-accepted. Not production security acceptance. Not pushed. Report: `docs/SEC-01-DEPENDENCY-SECURITY.md`.  
-**Approved next component:** none. SEC-01A and SEC-01B are proposed only. SEC-01A is a production release gate. Do not start SEC-01A, SEC-01B, SEC-02, SEC-03, FIX-01, FIX-02, or CS-02.  
+**Project status:** CS-01 is accepted and merged as testing infrastructure and characterization through GitHub pull request #6 at `e505cb8`. That is not production, security, accessibility, visual design, or Figma acceptance. SEC-01 is accepted at `b416cdd` as partial dependency remediation only. That is not complete dependency security, production security, deployment, visual design, or product acceptance. R21 remains open.  
+**Governance status:** M0B closure remains in force for implementation outside an authorized package  
+**Active implementation work package:** none. SEC-01 acceptance is recorded in `docs/SEC-01-DEPENDENCY-SECURITY.md`.  
+**Approved next component:** SEC-02 is proposed only and is not started. Scope remains media containment and actual image-content validation. SEC-01A and SEC-01B stay proposed. SEC-01A is a production release gate. Do not start SEC-01A, SEC-01B, SEC-02, SEC-03, FIX-01, FIX-02, or CS-02 until the owner authorizes one package.  
 **Browser suites:** run `pnpm test:build` before `next start`. Known nonzero defect and security exits do not skip teardown.  
-**Verified remote baseline:** `e505cb87bd64ea6eb77de93a6f2fb4c90f5b9043` (`origin/main`). Local `main` remains `b860ec05a8bf3d1517b7bc12eb2d15e4fca344c4` and was not reset.  
-**Branch:** `fix/sec-01-dependency-security` from `e505cb8`. Not pushed.  
+**Verified remote baseline:** `e505cb87bd64ea6eb77de93a6f2fb4c90f5b9043` (`origin/main` at acceptance). Local `main` remains `b860ec05a8bf3d1517b7bc12eb2d15e4fca344c4` and was not reset.  
+**Branch:** `fix/sec-01-dependency-security`. Accepted closure `b416cdd`. Local `main` is not pushed.  
 **Report:** `docs/CS-01-ACCEPTANCE.md`  
 **Known risks:** preserved in `docs/M0A_BACKLOG.md` and `docs/RISK_REGISTER.md`  
 **Creative Studio record:** `docs/creative-studio/CS-00.md` and `docs/creative-studio/ADDENDUM.md` (provisional: Nano Banana 2.1 for images, Omni 1.2 Flash for generative video, existing OpenAI chat unchanged)  

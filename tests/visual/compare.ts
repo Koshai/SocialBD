@@ -21,6 +21,38 @@ export type ComparisonReport = {
   diff?: PNG;
 };
 
+export function exactCompare(left: PNG, right: PNG): ComparisonReport {
+  if (left.width !== right.width || left.height !== right.height) {
+    const pixels = Math.max(left.width * left.height, right.width * right.height);
+    return {
+      mismatchedDimensions: true,
+      differentPixels: pixels,
+      width: left.width,
+      height: left.height,
+      differencePercent: 100,
+    };
+  }
+  let differentPixels = 0;
+  for (let i = 0; i < left.data.length; i += 4) {
+    if (
+      left.data[i] !== right.data[i] ||
+      left.data[i + 1] !== right.data[i + 1] ||
+      left.data[i + 2] !== right.data[i + 2] ||
+      left.data[i + 3] !== right.data[i + 3]
+    ) {
+      differentPixels += 1;
+    }
+  }
+  const total = left.width * left.height;
+  return {
+    mismatchedDimensions: false,
+    differentPixels,
+    width: left.width,
+    height: left.height,
+    differencePercent: total === 0 ? 0 : (differentPixels / total) * 100,
+  };
+}
+
 export function comparePng(left: PNG, right: PNG, threshold = 0.1): ComparisonReport {
   if (left.width !== right.width || left.height !== right.height) {
     const pixels = Math.max(left.width * left.height, right.width * right.height);

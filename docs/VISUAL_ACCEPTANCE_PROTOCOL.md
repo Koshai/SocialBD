@@ -54,7 +54,7 @@ A baseline image changes only when the design or the approved behavior changed, 
 
 ## Responsive matrix
 
-Do not invent layouts. Until the owner approves frames, the only honest viewports are those already implemented and labeled "implementation baseline, not Figma." Add a viewport only when a design or an owner note names it. CS-01E keeps 1280×720 and Pixel 5. It does not add 1440×900. Comparison output is a changed-pixel count, not a similarity score that can pass a mismatch. References are not regenerated when a comparison fails.
+Do not invent layouts. Until the owner approves frames, the only honest viewports are those already implemented and labeled "implementation baseline, not Figma." Add a viewport only when a design or an owner note names it. CS-01E keeps 1280×720 and Pixel 5. It does not add 1440×900. Exact comparison counts any changed RGBA channel. Pixelmatch thresholds are diagnostic only. References are not regenerated when a comparison fails.
 
 ## Evidence path
 

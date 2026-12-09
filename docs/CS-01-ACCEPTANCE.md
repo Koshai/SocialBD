@@ -1,6 +1,6 @@
 # CS-01 acceptance report
 
-**State:** CS-01A (`fbe854b`), CS-01B (`b3e0d16`), and CS-01B-R1 (`0dcbe66`) are accepted as testing infrastructure only. CS-01C (`33a7f83`) is accepted as Ideas characterization within `docs/CS-01C-IDEAS.md`. CS-01D (`15227fd`) is accepted as Create Post characterization within `docs/CS-01D-COMPOSER.md`. That is not full product, security, or visual design acceptance. CS-01E is submitted and is not accepted.  
+**State:** CS-01A (`fbe854b`), CS-01B (`b3e0d16`), and CS-01B-R1 (`0dcbe66`) are accepted as testing infrastructure only. CS-01C (`33a7f83`) is accepted as Ideas characterization within `docs/CS-01C-IDEAS.md`. CS-01D (`15227fd`) is accepted as Create Post characterization within `docs/CS-01D-COMPOSER.md`. CS-01E (`a490bb0`) is accepted as visual characterization infrastructure within `docs/CS-01E-VISUAL.md`. That is not full product, security, visual design, or Figma acceptance. CS-01F is submitted and is not accepted. See `docs/CS-01F-FINAL-FOUNDATION.md`.  
 **Branch:** `feat/cs-01-test-foundation`  
 **Base:** `669297e1bc8920059e7e11e326bfa6777c8ad7dd` (CS-00). Remote main at session start: `b0fcb45529b0ed2cb7643faa4a08f59f074df13b`. Local `main` left at `b860ec0`.  
 **Date:** 2026-12-07  
@@ -191,4 +191,4 @@ Visual and accessibility characterization is `docs/CS-01E-VISUAL.md`. The mobile
 
 ## Reviewer
 
-Use a fresh context. Read this file and `docs/CS-01E-VISUAL.md`. Run `pnpm test:cs01:setup`, then `pnpm test`, `pnpm test:integration`, `pnpm test:e2e`, `pnpm test:defects`, and `pnpm test:security`. Security must fail on R16 and R21. Defects must fail on R22 and R23. Confirm `injected env (0)` and `Cached: 0` for typecheck and build. Then `pnpm test:cs01:teardown`. Inspect `test-results/cs01e/` locally. Do not mark owner acceptance. Do not start CS-01F or CS-02.
+Use a fresh context. Read this file and `docs/CS-01F-FINAL-FOUNDATION.md`. Run setup, `pnpm test`, integration, `pnpm test:e2e`, `pnpm test:cs01:visual`, defects, and security. Security must fail on R16 and R21. Defects must fail on R22 and R23. Confirm `injected env (0)` and `Cached: 0`. Then teardown. Do not mark owner acceptance. Do not start CS-02.

@@ -1,6 +1,6 @@
 # CS-01E visual verification and accessibility foundation
 
-Submitted, not accepted. This is not product acceptance, security acceptance, or visual design acceptance. CS-01D is accepted only as Create Post characterization within `docs/CS-01D-COMPOSER.md`.
+Accepted as visual characterization infrastructure within this file. This is not product acceptance, security acceptance, visual design acceptance, or Figma fidelity. CS-01D is accepted only as Create Post characterization within `docs/CS-01D-COMPOSER.md`. CS-01F moves captures to `pnpm test:cs01:visual` so functional tests do not contaminate the fixture rows.
 
 ## Environment
 

@@ -2,11 +2,11 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { PNG } from "pngjs";
-import pixelmatch from "pixelmatch";
 
+import { exactCompare } from "../visual/compare";
 import { expect, test } from "./harness";
 
-const root = path.resolve("test-results/cs01e");
+const root = path.resolve(process.env.CS01_VISUAL_ROOT ?? "test-results/cs01f");
 
 async function capture(page: import("@playwright/test").Page, name: string) {
   await page.evaluate(() => document.fonts.ready);
@@ -15,8 +15,7 @@ async function capture(page: import("@playwright/test").Page, name: string) {
   const second = await page.screenshot(options);
   const left = PNG.sync.read(first);
   const right = PNG.sync.read(second);
-  const diff = new PNG({ width: left.width, height: left.height });
-  const changed = pixelmatch(left.data, right.data, diff.data, left.width, left.height, { threshold: 0 });
+  const changed = exactCompare(left, right).differentPixels;
   expect(changed, name).toBe(0);
   const file = path.join(root, `${name}.png`);
   await mkdir(path.dirname(file), { recursive: true });
@@ -35,7 +34,7 @@ for (const locale of ["en", "bn"] as const) {
       await expect(page.locator("html")).toHaveAttribute("lang", locale);
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
       await expect(page.getByRole("button", { name: locale === "bn" ? "সাইন ইন" : "Sign in" })).toBeVisible();
-      const viewport = testInfo.project.name === "mobile" ? "mobile" : "desktop";
+      const viewport = testInfo.project.name.includes("mobile") ? "mobile" : "desktop";
       await capture(page, `${viewport}/login-${locale}-${theme}`);
     });
   }

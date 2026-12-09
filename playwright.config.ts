@@ -34,7 +34,7 @@ export default defineConfig({
     {
       name: "desktop",
       dependencies: ["setup"],
-      testIgnore: /auth\.setup|auth-behavior|public-routes|member-authz|ideas-mobile|composer-mobile|visual-public/,
+      testIgnore: /auth\.setup|auth-behavior|public-routes|member-authz|ideas-mobile|composer-mobile|visual-/,
       use: {
         ...devices["Desktop Chrome"],
         viewport: { width: 1280, height: 720 },
@@ -56,7 +56,7 @@ export default defineConfig({
     {
       name: "mobile-ideas",
       dependencies: ["setup"],
-      testMatch: /ideas-mobile|composer-mobile|visual-app/,
+      testMatch: /ideas-mobile|composer-mobile/,
       use: {
         ...devices["Pixel 5"],
         deviceScaleFactor: 1,
@@ -75,7 +75,7 @@ export default defineConfig({
     },
     {
       name: "desktop-public",
-      testMatch: /public-routes|visual-public/,
+      testMatch: /public-routes/,
       use: {
         ...devices["Desktop Chrome"],
         viewport: { width: 1280, height: 720 },
@@ -84,7 +84,7 @@ export default defineConfig({
     },
     {
       name: "mobile",
-      testMatch: /public-routes|visual-public/,
+      testMatch: /public-routes/,
       use: { ...devices["Pixel 5"], deviceScaleFactor: 1 },
     },
   ],

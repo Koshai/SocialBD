@@ -2,12 +2,12 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { PNG } from "pngjs";
-import pixelmatch from "pixelmatch";
 
 import { orgA } from "../fixtures/cs01-ids";
+import { exactCompare } from "../visual/compare";
 import { expect, test } from "./harness";
 
-const root = path.resolve("test-results/cs01e");
+const root = path.resolve(process.env.CS01_VISUAL_ROOT ?? "test-results/cs01f");
 
 async function capture(page: import("@playwright/test").Page, name: string) {
   await page.evaluate(async () => {
@@ -19,6 +19,12 @@ async function capture(page: import("@playwright/test").Page, name: string) {
       }),
     );
   });
+  await page.evaluate(() => {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    const style = document.createElement("style");
+    style.textContent = "*, *::before, *::after { animation: none !important; transition: none !important; caret-color: transparent !important; }";
+    document.head.appendChild(style);
+  });
   const options = { animations: "disabled" as const, caret: "hide" as const };
   const first = await page.screenshot(options);
   const second = await page.screenshot(options);
@@ -26,13 +32,10 @@ async function capture(page: import("@playwright/test").Page, name: string) {
   const right = PNG.sync.read(second);
   expect(left.width).toBe(right.width);
   expect(left.height).toBe(right.height);
-  const diff = new PNG({ width: left.width, height: left.height });
-  const changed = pixelmatch(left.data, right.data, diff.data, left.width, left.height, { threshold: 0 });
+  const report = exactCompare(left, right);
+  const changed = report.differentPixels;
   const file = path.join(root, `${name}.png`);
   await mkdir(path.dirname(file), { recursive: true });
-  if (changed !== 0) {
-    await writeFile(path.join(root, `${name}.diff.png`), PNG.sync.write(diff));
-  }
   expect(changed, name).toBe(0);
   await writeFile(file, first);
   return { width: left.width, height: left.height };

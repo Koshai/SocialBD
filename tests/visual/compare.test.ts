@@ -1,12 +1,20 @@
 import { describe, expect, it } from "vitest";
 
-import { comparePng, overlay, paintRect, sideBySide, solidPng } from "./compare";
+import { comparePng, exactCompare, overlay, paintRect, sideBySide, solidPng } from "./compare";
 
 describe("visual comparison utility", () => {
   it("reports no difference for identical fixtures", () => {
     const image = solidPng(8, 8, [13, 148, 136, 255]);
     const result = comparePng(image, solidPng(8, 8, [13, 148, 136, 255]));
     expect(result.differentPixels).toBe(0);
+  });
+
+  it("exact mode counts a one-channel change that the diagnostic threshold ignores", () => {
+    const left = solidPng(4, 4, [13, 148, 136, 255]);
+    const right = solidPng(4, 4, [13, 148, 136, 255]);
+    right.data[0] = left.data[0] + 1;
+    expect(exactCompare(left, right).differentPixels).toBe(1);
+    expect(comparePng(left, right, 0.1).differentPixels).toBe(0);
   });
 
   it("reports a difference for a deliberate one-pixel change", () => {

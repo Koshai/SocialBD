@@ -1,6 +1,6 @@
 # CS-01D Create Post characterization
 
-Submitted, not accepted. This is not visual acceptance, product acceptance, or production security acceptance. CS-01C is accepted only as Ideas characterization inside the coverage recorded in `docs/CS-01C-IDEAS.md`.
+Accepted as Create Post characterization inside the coverage recorded in this file. This is not visual acceptance, product acceptance, or production security acceptance. CS-01C is accepted only as Ideas characterization inside the coverage recorded in `docs/CS-01C-IDEAS.md`.
 
 ## Contract
 

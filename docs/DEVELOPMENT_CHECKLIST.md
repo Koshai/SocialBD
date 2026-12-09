@@ -48,7 +48,8 @@ Check an item only when `docs/ACCEPTANCE.md` is satisfied. M0A does not check pr
 - [x] CS-01B local checkpoint `b3e0d16` (not accepted, not pushed)
 - [x] CS-01B-R1 local checkpoint `0dcbe66` accepted as testing infrastructure only, after two independent cycles
 - [x] CS-01C Ideas characterization accepted within `docs/CS-01C-IDEAS.md` only
-- [x] CS-01D Create Post characterization submitted locally (not accepted, not pushed)
+- [x] CS-01D Create Post characterization accepted within `docs/CS-01D-COMPOSER.md` only
+- [x] CS-01E visual and accessibility foundation submitted locally (not accepted, not pushed)
 - [ ] Screenshots of Ideas and Create Post
 - [ ] Owner acceptance
 

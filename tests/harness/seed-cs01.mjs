@@ -45,7 +45,7 @@ const users = [
 
 try {
   const passwordHash = await hashPassword();
-  const now = new Date();
+  const now = new Date("2030-01-15T04:00:00.000Z");
   await pool.query("DELETE FROM post WHERE id LIKE 'cs01-%'");
   await pool.query("DELETE FROM content_idea WHERE id LIKE 'cs01-%'");
   await pool.query("DELETE FROM workspace_gallery_image WHERE id LIKE 'cs01-%'");

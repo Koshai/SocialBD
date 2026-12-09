@@ -15,5 +15,12 @@ describe("accessibility baseline comparison", () => {
       expected,
     );
     expect(worse.worsened).toHaveLength(1);
+    const resolved = a11yDelta(expected.slice(1), expected);
+    expect(resolved.resolved).toHaveLength(1);
+    const newRule = a11yDelta(
+      expected.map((node, index) => (index === 0 ? { ...node, id: "label" } : node)),
+      expected,
+    );
+    expect(newRule.added.some((node) => node.id === "label")).toBe(true);
   });
 });

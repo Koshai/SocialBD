@@ -11,11 +11,13 @@ export default defineConfig({
   workers: 1,
   retries: 0,
   timeout: 60_000,
+  outputDir: "test-results/playwright",
   use: {
     baseURL: `http://127.0.0.1:${APP_PORT}`,
     locale: "en-US",
     timezoneId: "Asia/Dhaka",
     deviceScaleFactor: 1,
+    animations: "disabled",
     viewport: { width: 1280, height: 720 },
     launchOptions: { args: ["--force-device-scale-factor=1"] },
   },
@@ -32,7 +34,7 @@ export default defineConfig({
     {
       name: "desktop",
       dependencies: ["setup"],
-      testIgnore: /auth\.setup|auth-behavior|public-routes|member-authz|ideas-mobile|composer-mobile/,
+      testIgnore: /auth\.setup|auth-behavior|public-routes|member-authz|ideas-mobile|composer-mobile|visual-public/,
       use: {
         ...devices["Desktop Chrome"],
         viewport: { width: 1280, height: 720 },
@@ -52,6 +54,16 @@ export default defineConfig({
       },
     },
     {
+      name: "mobile-ideas",
+      dependencies: ["setup"],
+      testMatch: /ideas-mobile|composer-mobile|visual-app/,
+      use: {
+        ...devices["Pixel 5"],
+        deviceScaleFactor: 1,
+        storageState: "tests/.auth/owner-a.json",
+      },
+    },
+    {
       name: "auth-behavior",
       dependencies: ["setup"],
       testMatch: /auth-behavior/,
@@ -63,7 +75,7 @@ export default defineConfig({
     },
     {
       name: "desktop-public",
-      testMatch: /public-routes/,
+      testMatch: /public-routes|visual-public/,
       use: {
         ...devices["Desktop Chrome"],
         viewport: { width: 1280, height: 720 },
@@ -72,18 +84,8 @@ export default defineConfig({
     },
     {
       name: "mobile",
-      testMatch: /public-routes/,
+      testMatch: /public-routes|visual-public/,
       use: { ...devices["Pixel 5"], deviceScaleFactor: 1 },
-    },
-    {
-      name: "mobile-ideas",
-      dependencies: ["setup"],
-      testMatch: /ideas-mobile|composer-mobile/,
-      use: {
-        ...devices["Pixel 5"],
-        deviceScaleFactor: 1,
-        storageState: "tests/.auth/owner-a.json",
-      },
     },
   ],
 });

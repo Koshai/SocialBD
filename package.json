@@ -13,6 +13,7 @@
     "test:e2e": "playwright test",
     "test:visual": "node tests/harness/run-vitest.mjs run tests/visual",
     "test:security": "node tests/harness/run-vitest.mjs run tests/security",
+    "test:defects": "playwright test --config playwright.defects.config.ts",
     "test:cs01:setup": "node tests/harness/lifecycle.mjs setup",
     "test:cs01:reset": "node tests/harness/lifecycle.mjs reset",
     "test:cs01:teardown": "node tests/harness/lifecycle.mjs teardown",

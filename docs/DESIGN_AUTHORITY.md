@@ -12,7 +12,7 @@ Use the highest source that exists. Do not skip a higher source because a lower 
 4. Independently exported Figma reference images (PNG metadata or export log shows Figma as the producer).
 5. An owner-approved implementation regression snapshot.
 
-A screenshot of the running QueueOra app may become item 5 only after the owner approves that file as a regression baseline. It is not Figma fidelity.
+A screenshot of the running QueueOra app may become item 5 only after the owner approves that file as a regression baseline. It is not Figma fidelity. CS-01E captures in `test-results/cs01e/` are characterization only. No Creative Studio Figma file is approved. The one-CSS-pixel note in D13 is not an accepted tolerance.
 
 ## Traceability
 

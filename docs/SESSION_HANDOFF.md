@@ -1,6 +1,6 @@
 # Session handoff
 
-**Project status:** CS-01D is submitted on `feat/cs-01-test-foundation` and is not accepted. CS-01C is accepted only as Ideas characterization within `docs/CS-01C-IDEAS.md`. Do not start CS-01E or CS-02. R21 remediation is required before CS-02.  
+**Project status:** CS-01E is submitted on `feat/cs-01-test-foundation` and is not accepted. CS-01D is accepted only as Create Post characterization within `docs/CS-01D-COMPOSER.md`. Do not start CS-01F, CS-02, security remediation, or Creative Studio. R21 remediation is required before CS-02.  
 **Governance status:** M0B closure remains in force for implementation  
 **Active implementation work package:** CS-01 test foundation. Not accepted.  
 **Approved next component:** NONE. Do not start CS-02.  

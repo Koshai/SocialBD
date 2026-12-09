@@ -1,6 +1,6 @@
 # CS-01 acceptance report
 
-**State:** CS-01A (`fbe854b`), CS-01B (`b3e0d16`), and CS-01B-R1 (`0dcbe66`) are accepted as testing infrastructure only. CS-01C (`33a7f83`) is accepted as Ideas characterization within the coverage in `docs/CS-01C-IDEAS.md`. That is not full Ideas product, visual, or production security acceptance. CS-01D is submitted and is not accepted.  
+**State:** CS-01A (`fbe854b`), CS-01B (`b3e0d16`), and CS-01B-R1 (`0dcbe66`) are accepted as testing infrastructure only. CS-01C (`33a7f83`) is accepted as Ideas characterization within `docs/CS-01C-IDEAS.md`. CS-01D (`15227fd`) is accepted as Create Post characterization within `docs/CS-01D-COMPOSER.md`. That is not full product, security, or visual design acceptance. CS-01E is submitted and is not accepted.  
 **Branch:** `feat/cs-01-test-foundation`  
 **Base:** `669297e1bc8920059e7e11e326bfa6777c8ad7dd` (CS-00). Remote main at session start: `b0fcb45529b0ed2cb7643faa4a08f59f074df13b`. Local `main` left at `b860ec0`.  
 **Date:** 2026-12-07  
@@ -185,6 +185,10 @@ Create Post characterization is `docs/CS-01D-COMPOSER.md`. Harness corrections a
 
 Security failures are the R16 sibling prefix and the R21 foreign campaign. The worker-env test passed in both the integration and security workers, with dotenv `injected env (0)`.
 
+## CS-01E
+
+Visual and accessibility characterization is `docs/CS-01E-VISUAL.md`. The mobile composer check now requires `/dashboard/composer` after the saved session shows the active workspace. `pnpm test:defects` is a separate red suite.
+
 ## Reviewer
 
-Use a fresh context. Read this file and `docs/CS-01D-COMPOSER.md`. Run `pnpm test:cs01:setup`, then `pnpm test`, `pnpm test:integration`, `pnpm test:e2e`, and `pnpm test:security`. Security must fail on the sibling media path and the foreign campaign. Confirm the worker-env tests pass and that dotenv logs `injected env (0)`. Run `pnpm test:typecheck` and `pnpm test:build` and confirm `Cached: 0`. Then `pnpm test:cs01:teardown`. Confirm `next` is still 16.2.6 and that no application route was added. Do not mark owner acceptance. Do not start CS-01E or CS-02.
+Use a fresh context. Read this file and `docs/CS-01E-VISUAL.md`. Run `pnpm test:cs01:setup`, then `pnpm test`, `pnpm test:integration`, `pnpm test:e2e`, `pnpm test:defects`, and `pnpm test:security`. Security must fail on R16 and R21. Defects must fail on R22 and R23. Confirm `injected env (0)` and `Cached: 0` for typecheck and build. Then `pnpm test:cs01:teardown`. Inspect `test-results/cs01e/` locally. Do not mark owner acceptance. Do not start CS-01F or CS-02.

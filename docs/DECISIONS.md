@@ -146,6 +146,15 @@ After this governance commit, the project state is Dormant. No implementation pa
 
 **Consequences:** `docs/SESSION_HANDOFF.md`.
 
+## D18. Creative Studio discovery — proposed, not accepted
+
+**Status:** Proposed  
+**Date:** 2026-12-07
+
+CS-00 records a discovery for promotional image and short video generation in `docs/creative-studio/`. It does not approve a provider, a quota, a Figma file, or any implementation package. CS-01 remains unapproved. Retired APIs called out there (`gpt-image-1`, `POST /v1/videos`, Gemini Veo 3.1 preview ids) must not be integrated.
+
+**Consequences:** None until the owner accepts a follow-on package. Application code is unchanged by this proposal.
+
 ## D7. Commercial billing — not a decision
 
 **Status:** Open  

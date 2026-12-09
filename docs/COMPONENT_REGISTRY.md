@@ -1,6 +1,10 @@
 # Component registry
 
-Inventory only. A row does not authorize implementation. No row is accepted. Functional, visual, accessibility, and integration status are **unverified** because M0A and M0B did not execute those gates. Regression coverage is **none**. Evidence, accepted commit, and last verification date are empty. Design authority is empty because no Figma file is approved (D9). Contracts are not written.
+Inventory only. A row does not authorize implementation.
+
+Creative Studio ids in `docs/creative-studio/UI.md` and `docs/creative-studio/PACKAGES.md` are proposals from CS-00 (2026-12-07). They are not rows in this registry and are not approved work.
+
+CS-01A (`fbe854b`), CS-01B (`b3e0d16`), and CS-01B-R1 (`0dcbe66`) are accepted as testing infrastructure only, with the limitations in `docs/CS-01-ACCEPTANCE.md`. That is not production application acceptance. CS-01C is accepted as Ideas characterization only. CS-01D is accepted as Create Post characterization only. CS-01E is accepted as visual characterization infrastructure only. CS-01F (`4b95b68`) is accepted as the testing foundation only. See `docs/CS-01F-FINAL-FOUNDATION.md`. Proposed next component is SEC-01. It is not started. Results are in `docs/CS-01-ACCEPTANCE.md`. The suite does not mark any feature row accepted. No row is accepted. Functional, visual, accessibility, and integration status are **unverified** because M0A and M0B did not execute those gates. Regression coverage is **none**. Evidence, accepted commit, and last verification date are empty. Design authority is empty because no Figma file is approved (D9). Contracts are not written.
 
 Known limitation for every row: behavior was not exercised under this registry.
 
@@ -37,7 +41,7 @@ Category is `feature` for each path under `apps/web/src/components/`.
 | web-auth-form | Auth form | `auth/auth-form.tsx` |
 | web-sign-out | Sign out | `auth/sign-out-button.tsx` |
 | web-auth-loading | Auth loading | `auth/auth-loading-fallback.tsx` |
-| web-composer | Composer form | `composer/composer-form.tsx` |
+| web-composer | Composer form | `composer/composer-form.tsx`. Contract: `docs/CS-01D-COMPOSER.md`. Characterization only, not accepted. |
 | web-post-preview | Post preview | `composer/post-preview.tsx` |
 | web-post-history | Post history | `composer/post-history-panel.tsx` |
 | web-post-list | Post list | `composer/post-list-view.tsx` |
@@ -48,7 +52,7 @@ Category is `feature` for each path under `apps/web/src/components/`.
 | web-scheduled-live | Live scheduled card | `composer/overview-scheduled-card-live.tsx` |
 | web-calendar | Publishing calendar | `calendar/publishing-calendar.tsx` |
 | web-approvals | Approvals panel | `approvals/approvals-panel.tsx` |
-| web-ideas | Ideas workspace | `ideas/ideas-workspace.tsx` |
+| web-ideas | Ideas workspace | `ideas/ideas-workspace.tsx`. Contract: `docs/CS-01C-IDEAS.md`. Characterization only, not accepted. |
 | web-gallery-picker | Idea gallery picker | `ideas/idea-gallery-picker.tsx` |
 | web-agents | Agents workspace | `agents/agents-workspace.tsx` |
 | web-analytics | Analytics dashboard | `analytics/analytics-dashboard.tsx` |

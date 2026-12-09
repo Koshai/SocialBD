@@ -37,6 +37,24 @@ Check an item only when `docs/ACCEPTANCE.md` is satisfied. M0A does not check pr
 - [ ] Owner names a Figma file before visual fidelity can pass
 - [ ] Owner selects the first component package (not selected)
 
+### CS-01 — Test foundation (not accepted)
+
+- [x] Branch `feat/cs-01-test-foundation` from CS-00 `669297e`
+- [x] Baseline lint, typecheck, build, and audit recorded before test dependencies
+- [x] Vitest, Testing Library, Playwright, axe-core, and pixelmatch added as dev dependencies
+- [x] `pnpm test` passed twice (9 tests) during CS-01A, then 12 tests in CS-01B-R1
+- [x] `pnpm test:security` fails on the media prefix check and was not weakened
+- [x] CS-01A local checkpoint `fbe854b` (not accepted, not pushed)
+- [x] CS-01B local checkpoint `b3e0d16` (not accepted, not pushed)
+- [x] CS-01B-R1 local checkpoint `0dcbe66` accepted as testing infrastructure only, after two independent cycles
+- [x] CS-01C Ideas characterization accepted within `docs/CS-01C-IDEAS.md` only
+- [x] CS-01D Create Post characterization accepted within `docs/CS-01D-COMPOSER.md` only
+- [x] CS-01E visual characterization infrastructure accepted within `docs/CS-01E-VISUAL.md` only
+- [x] CS-01 testing foundation accepted at `4b95b68` within verified scope only
+- [ ] SEC-01 proposed. Not started.
+- [ ] Screenshots of Ideas and Create Post
+- [ ] Owner acceptance
+
 ### Later decisions (not started)
 
 - [ ] Migration history mechanism

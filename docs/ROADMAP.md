@@ -24,6 +24,12 @@ The earlier M0B text that treated architecture modernization as the next build i
 **Exit:** Accepted or rejected entries in `docs/DECISIONS.md`.  
 **Blocking decisions:** All of the above.
 
+## CS-00 — Creative Studio discovery
+
+**Status:** Written 2026-12-07. Not accepted. Not a license to implement.  
+**Record:** `docs/creative-studio/CS-00.md`.  
+**Proposed next package, if the owner approves one:** CS-01 testing foundation. Do not open it from this roadmap.
+
 ## M1 — Engineering baseline is green
 
 **Scope:** Make lint honest for Node scripts, add a test runner, and keep typecheck and build green. No feature work.  

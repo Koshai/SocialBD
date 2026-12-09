@@ -1,6 +1,6 @@
 # Regression policy
 
-Regression coverage today is **not established**. Typecheck and production build passed at M0A. Lint failed. There is no automated test suite and no visual baseline.
+CS-01A, CS-01B, and CS-01B-R1 established a partial suite. Authenticated navigation is not Ideas or Create Post acceptance. On 2026-12-08, three consecutive cycles each passed `pnpm test` (12 tests) and `pnpm test:integration` (8 tests). `pnpm test:security` fails on R16 and R21 and must stay failing. `pnpm test:defects` fails on R22 and R23 and must stay failing. `pnpm test:e2e` is the functional browser suite. `pnpm test:cs01:visual` is the separate visual suite. `pnpm test:regression` runs both. A red security or defect gate means the product is not green. `pnpm test:e2e` covers desktop and Pixel 5, including login accessibility, real Better Auth sessions, workspace switching, cross-tenant JSON checks, member approval denial, and sign-out. Ideas, Create Post, approval, scheduling, and gallery behavior have no executed product characterization beyond those guards. Login screenshots are evidence, not goldens. Lint remains red from M0A. Typecheck and production build for this package used `turbo --force` (0 cached tasks).
 
 ## Cumulative protection
 

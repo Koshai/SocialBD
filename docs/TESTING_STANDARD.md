@@ -1,6 +1,20 @@
 # Testing standard
 
-No test runner exists in the QueueOra repo today (`pnpm test` is not a script). This standard defines what a future authorized package must add. It does not install anything.
+CS-01A added Vitest and Playwright. CS-01B-R1 and CS-01C run acceptance commands with an explicit environment allow-list. `pnpm test:typecheck` and `pnpm test:build` go through `tests/harness/run-sanitized.mjs`. The preload refuses repository `.env` files and ambiguous or non-allowlisted socket arguments. `pnpm test` is not product acceptance. `pnpm test:security` stays red on R16 and R21. `pnpm test:defects` stays red on R22 and R23. Visual captures run through `pnpm test:cs01:visual` and live in gitignored `test-results/`. Vitest workers start through `tests/harness/run-vitest.mjs` with the acceptance environment and the preload import. See `docs/CS-01-ACCEPTANCE.md`.
+
+Acceptance lifecycle, from the repository root:
+
+- `pnpm test:cs01:setup`
+- `pnpm test:cs01:reset`
+- `pnpm test`
+- `pnpm test:integration`
+- `pnpm test:e2e`
+- `pnpm test:security` (expected to fail on R16)
+- `pnpm test:typecheck`
+- `pnpm test:build`
+- `pnpm test:cs01:teardown`
+
+Setup, reset, and teardown refuse a container that lacks label `queueora.acceptance=cs01b-r1`, image `postgres:16-alpine` or `valkey/valkey:8-alpine`, and a `127.0.0.1` binding on 5436 or 6381. A container name is not enough.
 
 ## Layers
 

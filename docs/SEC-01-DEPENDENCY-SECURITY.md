@@ -54,7 +54,7 @@ pnpm 11 ignores `package.json` `pnpm.overrides`. Overrides live in `pnpm-workspa
 | shell-quote 1.11.0 | Optional `gel` dependency of drizzle-orm. 1.8.4 was not published as the high-severity floor; 1.9.0 cleared the earlier advisories and introduced GHSA-pqg4-j6r4-53mv (`>=1.11.0`). |
 | postcss 8.5.23, nanoid 3.3.20, source-map-js 1.2.2 | Vite and Tailwind still resolved vulnerable 8.5.14 / 3.3.12 / 1.2.1. |
 | browserslist 4.28.7 | Next `styled-jsx` path. |
-| js-yaml 4.3.2, cross-spawn 7.1.1, brace-expansion 1.1.21 and 5.0.11 | ESLint and TypeScript-ESLint development paths. 1.1.20 was one release behind GHSA-q2hr-2g5m-vwhr. |
+| js-yaml 4.3.2, cross-spawn 7.1.1, brace-expansion 1.1.21 and 5.0.12 | ESLint and TypeScript-ESLint development paths. 1.1.20 was one release behind the 1.x range of GHSA-q2hr-2g5m-vwhr. The first submission pinned major 5 at 5.0.11. The 2026-12-09 closure re-audit still reported that advisory for `>=5.0.0 <5.0.12`. Registry metadata lists 5.0.12 as a published release. The major-5 selector was moved to 5.0.12, the smallest version that satisfies the advisory. Major 1 stayed at 1.1.21 because that re-audit did not list a 1.x range. 5.0.13 and 5.1.x were not taken. |
 
 No `pnpm.peerDependencyRules` and no `audit --fix`.
 
@@ -74,15 +74,52 @@ These need a major line change or an authentication-library migration. They are 
 
 ## Post-remediation audit
 
-After the upgrades and overrides: 15 unique advisories. Path counts: low 5, moderate 9, high 2, critical 3. The three critical paths are the two tinypool findings and GHSA-965c-763c-88jm. The two high paths are the remaining better-auth 1.7 findings. No new production advisory was introduced by the selected versions. shell-quote 1.9.0 briefly added GHSA-pqg4-j6r4-53mv; 1.11.0 removed it before the acceptance cycles.
+The first SEC-01 writeup treated `metadata.vulnerabilities` as path counts and added them to 19. That object is the advisory-module record count, not the path count.
 
-Original Next, sharp, drizzle-orm, and vitest 3.2.4 criticals that had a same-major patch are remediated. Transitive zod, shell-quote, postcss, nanoid, source-map-js, browserslist, js-yaml, cross-spawn, and brace-expansion findings that had a same-major patch are remediated by override. better-auth 1.7 findings and tinypool 2.x findings remain vulnerable. minimatch, esbuild, Babel, baseline-browser-mapping, and Vitest 4 findings are awaiting a parent or major upgrade.
+Independently verified audit of `6e4b132` before this closure, confirmed by a 2026-12-09 re-audit of that same tree: 15 unique advisories, 80 affected dependency paths, 18 advisory-module records. Unique severity: 3 critical, 2 high, 7 moderate, 3 low. The closure re-audit's metadata was low 5, moderate 8, high 2, critical 3 (18 records). The earlier "moderate 9" figure is the mislabeled metadata value from the first writeup, not a separate path count.
+
+Closure correction audit, same date, after brace-expansion 5.0.12 only:
+
+| Scope | Unique advisories | Module records | Paths | Unique severity |
+| --- | --- | --- | --- | --- |
+| Full | 14 | 17 | 66 | critical 3, high 2, moderate 6, low 3 |
+| `pnpm audit --prod` | 11 | 14 | 23 | critical 3, high 2, moderate 3, low 3 |
+
+Full metadata after the correction: low 5, moderate 7, high 2, critical 3. Production metadata: low 5, moderate 4, high 2, critical 3. The `--prod` flag still lists Vitest, Tinypool, esbuild, and Babel, so it is not a packaged-runtime inventory.
+
+GHSA-q2hr-2g5m-vwhr is gone. That is the only advisory removed by this correction (14 major-5 paths). No new advisory appeared. The other 14 unique advisories are unchanged and are not claimed fixed.
+
+The three remaining critical unique advisories are the two Tinypool findings and GHSA-965c-763c-88jm. The two high unique advisories are the remaining better-auth 1.7 findings. shell-quote 1.9.0 briefly added GHSA-pqg4-j6r4-53mv during the original remediation; 1.11.0 removed it before the acceptance cycles. That was a real dependency change, not a feed change.
+
+Original Next, sharp, drizzle-orm, and vitest 3.2.4 criticals that had a same-major patch are remediated. Transitive zod, shell-quote, postcss, nanoid, source-map-js, browserslist, js-yaml, cross-spawn, and brace-expansion findings that had a same-major patch are remediated by override, including GHSA-q2hr-2g5m-vwhr after 5.0.12. better-auth 1.7 findings and tinypool 2.x findings remain vulnerable. minimatch, esbuild, Babel, baseline-browser-mapping, and Vitest 4 findings are awaiting a parent or major upgrade.
+
+## Better Auth residuals (SEC-01A)
+
+Installed version remains 1.6.35. None of these is patched on that line. `apps/web/src/lib/auth.ts` enables email/password and the organization plugin, plus `nextCookies`. It does not register magic link, an OAuth proxy, or device authorization. This closure does not enable those plugins.
+
+| Advisory | Installed | Agent B disposition |
+| --- | --- | --- |
+| GHSA-965c-763c-88jm critical | Affected | Required Magic Link and OAuth sign-in functionality is absent from the current configuration. |
+| GHSA-r4xp-prcw-77qf high | Affected | OAuth Proxy is not registered. |
+| GHSA-q84f-53jg-9ppm high | Affected | Device authorization is not registered. |
+| GHSA-44jh-23m7-hpcf low | Affected | Applicable concurrent PostgreSQL rate-limiting vulnerability. |
+
+Applicability changes if a later change registers magic link, OAuth sign-in, an OAuth proxy, or device authorization, or if rate-limit storage is pointed at PostgreSQL in a way this configuration does not currently declare. Absence of those plugins is a configuration assumption, not a patch. SEC-01A is the proposed Better Auth 1.7 compatibility and security package. It is not implemented. It remains a production release gate.
+
+## Vitest and Tinypool residuals (SEC-01B)
+
+Both critical Tinypool advisories remain: GHSA-5gmw-xhrv-c9v3 (`<=2.1.0`, patched `>=2.1.1`) and GHSA-85c8-ppgw-ccpr (`<2.1.2`, patched `>=2.1.2`). Vitest GHSA-82fw-gwwq-j7x9 and @vitest/mocker GHSA-qxg6-89mg-rqv8 still need Vitest 4.1.11 or newer. Audit paths, marked `dev: false` by pnpm even though they are not application dependencies:
+
+- `.>vitest>tinypool` and `.>vitest>@vitest/mocker` from the workspace devDependency vitest 3.2.7.
+- `apps__web>better-auth>vitest>tinypool` and the matching mocker path.
+
+better-auth 1.6.35 lists vitest only as a devDependency (`^4.1.10`) and an optional peer (`^2 || ^3 || ^4`). It is not in `dependencies`. The published `files` entry is `dist` only. A search of `apps/web/node_modules/better-auth/dist` found no `tinypool` string. pnpm still links the workspace Vitest through that optional peer, which is why the audit path exists. That link is installed in the workspace. It is not a better-auth runtime dependency and not part of the packaged `dist`. Whether a Linux production image copies `node_modules` in a way that includes that peer was not verified. Do not treat Tinypool as absent from every production artifact. SEC-01B is the proposed supported Vitest and worker-dependency package. Tinypool 2.x is not forced onto Vitest 3. SEC-01B is not implemented. Developer and CI runs of Vitest do execute Tinypool. The Next server does not import it from application source.
 
 ## Application changes
 
 No application source, schema, or migration change. Typecheck passed with drizzle-orm 0.45.4 and drizzle-kit 0.30.4.
 
-Next 16.4 `next start` refuses a `.next` directory produced by 16.2 (missing `server/preview-props.json`). Browser suites need a build from 16.4.5 before `next start`. Deleting `.next` and then running E2E before `pnpm test:build` fails for the same reason. That matches the existing script order, which starts the production server before the build step.
+Next 16.4 `next start` refuses a `.next` directory produced by 16.2 (missing `server/preview-props.json`) and refuses a missing build. A compatible production build must exist before any browser suite. The standard sequence is `pnpm install --frozen-lockfile`, `pnpm test:cs01:setup`, `pnpm test`, `pnpm test:integration`, `pnpm test:typecheck`, `pnpm test:build`, `pnpm test:e2e`, `pnpm test:cs01:visual`, `pnpm test:defects`, `pnpm test:security`, `pnpm test:cs01:teardown`. A nonzero defect or security exit is expected for R16, R21, R22, and R23 and must not skip the remaining commands or teardown. `pnpm test:regression` runs unit and integration tests, then both Playwright configs, then security. It does not build, and it does not run defects, typecheck, setup, or teardown. It requires the same compatible `next start` build before it is invoked. Its security failure stops that one command; it is not a product pass.
 
 ## Regression
 
@@ -94,9 +131,17 @@ Cycle B (confirming pass, existing 16.4.5 build, fresh setup): setup 0 (6.6s), u
 
 The first scripted browser pass failed because the leftover Next 16.2 `.next` directory had no `server/preview-props.json`. A later pass that deleted `.next` before `next start` failed because the lifecycle runs the browser suites before `pnpm test:build`. Those two passes are environment failures, not product regressions.
 
-R16, R21, R22, and R23 stayed red. R20's sign-out TypeError was not reproduced in the passing E2E runs and is not closed. The pre-upgrade Ideas axe selector swap did not fail in the passing visual run (45 passed). Baselines were not rewritten.
+R16, R21, R22, and R23 stayed red. R20's sign-out TypeError was not reproduced in the passing E2E runs and is not closed. The pre-remediation desktop Ideas axe selector swap (`a > .shadow-sm.hover\:opacity-90.bg-primary` versus `.shadow-sm.hover\:opacity-90.rounded-md`, contrast 3.74) was not reproduced in the post-remediation visual runs, including the independent cycle. That does not make it permanently resolved. Baselines were not rewritten. No characterization capture becomes an approved reference. Every capture that differed in any earlier comparison stays ineligible, including the closure comparison of 32 identical and 15 not identical, the implementation comparison of 33 identical and 14 not identical, and the independent comparison of 36 identical and 11 not identical. The union of those differences stays ineligible, not only the 11 from one run.
 
 Authentication coverage in the existing E2E suite (anonymous routes, sign-in, invalid credentials, rate limit, session, workspace selection and switching, member restrictions, owner and member authorization, cross-tenant denial, sign-out) passed in the valid cycles. No assertion was weakened.
+
+## Closure verification
+
+2026-12-09, after brace-expansion 5.0.12 only. `pnpm install --frozen-lockfile` was already up to date. `pnpm why brace-expansion@5.0.12` resolves one copy through minimatch 10.2.5 and `@typescript-eslint/typescript-estree`, used by `eslint-config-next`. `pnpm --filter @socialbd/web exec eslint src/lib/auth.ts` exited 0. The root `pnpm exec eslint` binary is not installed; that miss is not an ESLint failure.
+
+One acceptance cycle in the corrected order, sanitized env, injected env (0), uncached typecheck (`Cached: 0` of 5) and build (`Cached: 0` of 2): setup 0 (6.4s), 23 unit (7.4s), 9 integration (5.3s), typecheck 0 (16.3s), build 0 (21.3s), 35 E2E (54.6s), 45 visual (52.7s), defects 4 failed and 4 passed (27.3s), security 2 failed and 2 passed (4.4s), teardown 0 (2.6s). R16, R21, the three R22 operations, and R23 stayed red. No unexpected failure.
+
+A search of `apps/web/.next` JavaScript after that build found no `tinypool` string. That is this local Next output only. Linux production packaging remains unverified.
 
 ## Rollback
 
@@ -105,5 +150,6 @@ No database rollback is required. Restore `package.json`, `apps/web/package.json
 ## Release blockers still open
 
 - better-auth GHSA-965c-763c-88jm (critical) and the two high 1.7 advisories. Needs a separately authorized 1.7 compatibility package.
-- tinypool criticals on the Vitest 3 worker. Needs a separately authorized Vitest 4 package. Test and CI exposure.
+- tinypool criticals on the Vitest 3 workspace path and the optional better-auth peer path. SEC-01B. Test and CI execution. Linux packaging unverified.
 - R16 and R21 remain product defects and are out of SEC-01 scope.
+- SEC-01 is partial dependency remediation, not production security acceptance. SEC-01A remains a production release gate.

@@ -51,7 +51,11 @@ Check an item only when `docs/ACCEPTANCE.md` is satisfied. M0A does not check pr
 - [x] CS-01D Create Post characterization accepted within `docs/CS-01D-COMPOSER.md` only
 - [x] CS-01E visual characterization infrastructure accepted within `docs/CS-01E-VISUAL.md` only
 - [x] CS-01 testing foundation accepted at `4b95b68` within verified scope only
-- [x] SEC-01 local remediation submitted. Not owner-accepted. Not pushed. See `docs/SEC-01-DEPENDENCY-SECURITY.md`.
+- [x] SEC-01 local remediation submitted as partial dependency remediation. Not owner-accepted. Not pushed. Not production security acceptance. See `docs/SEC-01-DEPENDENCY-SECURITY.md`.
+- [ ] SEC-01A proposed only. Better Auth compatibility and security. Production release gate. Not started.
+- [ ] SEC-01B proposed only. Vitest and Tinypool. Not started.
+- [ ] SEC-02 not started. Media containment and actual image-content validation.
+- [ ] SEC-03 not started. Tenant relationship integrity.
 - [ ] Screenshots of Ideas and Create Post
 - [ ] Owner acceptance
 

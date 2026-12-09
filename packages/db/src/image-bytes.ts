@@ -16,6 +16,49 @@ export const IMAGE_LIMITS = {
   maxCumulativePixels: 80_000_000,
 } as const;
 
+const activeLimit = 2;
+const waitingLimit = 4;
+const waitMs = 2_000;
+let active = 0;
+const waiters: Array<() => void> = [];
+
+export function imageAdmissionLimits() {
+  return { active: activeLimit, waiting: waitingLimit, waitMs };
+}
+
+/** Process-local. A second call on the same async chain does not take another slot. */
+export async function withImageAdmission<T>(run: () => Promise<T>): Promise<T> {
+  if (admissionDepth > 0) return run();
+  if (active >= activeLimit && waiters.length >= waitingLimit) {
+    throw new Error("Image processing is busy.");
+  }
+  if (active >= activeLimit) {
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        const index = waiters.indexOf(start);
+        if (index >= 0) waiters.splice(index, 1);
+        reject(new Error("Image processing is busy."));
+      }, waitMs);
+      function start() {
+        clearTimeout(timer);
+        resolve();
+      }
+      waiters.push(start);
+    });
+  }
+  active += 1;
+  admissionDepth += 1;
+  try {
+    return await run();
+  } finally {
+    admissionDepth -= 1;
+    active -= 1;
+    waiters.shift()?.();
+  }
+}
+
+let admissionDepth = 0;
+
 const FORMAT_MIME = {
   jpeg: "image/jpeg",
   png: "image/png",
@@ -53,6 +96,10 @@ function assertSafeProduct(width: number, height: number, frames: number) {
  * Animated height from Sharp can be a vertical strip; pageHeight is the frame height when present.
  */
 export async function validateImageBytes(buffer: Buffer, declaredMimeType: string) {
+  return withImageAdmission(() => decodeImageBytes(buffer, declaredMimeType));
+}
+
+async function decodeImageBytes(buffer: Buffer, declaredMimeType: string) {
   if (buffer.byteLength === 0) {
     throw new Error("Image is empty.");
   }

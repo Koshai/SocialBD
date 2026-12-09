@@ -54,6 +54,52 @@ export async function getWorkspaceGalleryImage(id: string, organizationId: strin
   return (row as WorkspaceGalleryImageRow | undefined) ?? null;
 }
 
+export async function findWorkspaceGalleryImageByPath(organizationId: string, mediaPath: string) {
+  const [row] = await db
+    .select()
+    .from(workspaceGalleryImage)
+    .where(
+      and(
+        eq(workspaceGalleryImage.organizationId, organizationId),
+        eq(workspaceGalleryImage.mediaPath, mediaPath),
+      ),
+    )
+    .limit(1);
+  return (row as WorkspaceGalleryImageRow | undefined) ?? null;
+}
+
+export type GalleryPersistResult =
+  | { kind: "inserted" | "kept"; image: WorkspaceGalleryImageRow }
+  | { kind: "removed" | "cleanup-failed" | "unknown" };
+
+/**
+ * Delete the new file only after a lookup shows the insert did not commit.
+ * A lookup failure, or a row that exists, keeps the file.
+ */
+export async function settleGalleryInsert(input: {
+  insert: () => Promise<WorkspaceGalleryImageRow>;
+  confirm: () => Promise<WorkspaceGalleryImageRow | null>;
+  remove: () => Promise<void>;
+}): Promise<GalleryPersistResult> {
+  try {
+    const image = await input.insert();
+    return { kind: "inserted", image };
+  } catch {
+    try {
+      const existing = await input.confirm();
+      if (existing) return { kind: "kept", image: existing };
+    } catch {
+      return { kind: "unknown" };
+    }
+    try {
+      await input.remove();
+      return { kind: "removed" };
+    } catch {
+      return { kind: "cleanup-failed" };
+    }
+  }
+}
+
 export async function createWorkspaceGalleryImage(input: {
   organizationId: string;
   uploadedByUserId: string;

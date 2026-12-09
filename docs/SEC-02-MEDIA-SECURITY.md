@@ -38,6 +38,22 @@ Declaring Sharp 0.35.6 on `@socialbd/db` did not change the unique advisory coun
 
 R21, the three R22 caption-only operations, and R23 stay failing. No schema change. Linux packaging of the storage root was not re-verified. Video, AI generation, and media provenance are out of scope.
 
+## SEC-02-R1
+
+Parent checkpoint: `680d594834cb855dbef0e7b504ecfc35a4d6b867`. Agent B read workspace B through a junction placed at workspace A inside the trusted root. Reads now require the organization directory itself not to be a link, and the file's real path to be that directory's own file. Writes use the same organization-directory rule. Hard links with `nlink > 1` are rejected. On this Windows host the cross-workspace junction test ran and was rejected. A file symlink returned EPERM and is skipped, not passed. A hard link was created and rejected. A linked storage root still allows reads of real organization directories beneath it.
+
+Gallery insert uses `settleGalleryInsert`. The new file is deleted only when the follow-up lookup shows no row. A row found after an insert error, a lookup error, or a failed delete keeps the file. A committed row pointing at a deleted file is not produced by that path.
+
+Validation stays on Sharp `failOn: "error"`. `stats()` decodes each frame. `failOn: "warning"` was not adopted, because it would accept images the error policy rejects. A 8193-pixel-wide JPEG is rejected. Animations are not flattened.
+
+Admission is process-local: 2 active validations, 4 waiters, 2 second wait, then "Image processing is busy." Upload and gallery take that slot before reading the body. Nested validation on the same chain does not take a second slot. Several processes need their own planning. This is not a throughput certificate. The small-image unit file remains about 100 ms. 1080 and 2160 timings were not separately certified beyond the dimension rejection fixture.
+
+Multipart fields are `file` for upload and `file`, `category`, `name` for gallery. More than six fields, or a file under another name, is rejected.
+
+File symlink creation is the privilege-blocked case. Linux was not executed. SEC-06, R21, R22, and R23 remain open. This correction is not owner-accepted.
+
+Two lifecycles after the private-preview session check, both on 2026-12-09: setup 0, unit 37 passed and 1 skipped (file symlink EPERM), integration 9, typecheck 0 (uncached), build 0 (`@socialbd/db` and `@socialbd/worker` only), e2e 36 passed, visual 45 passed, defects 4 failed and 4 passed (three R22, one R23), security 3 passed and 1 failed (R16 green, R21 red), teardown 0. Anonymous private retrieval is checked with a cookie-less `fetch`. A Playwright `browser.newContext()` on this host still received the image bytes, so that client is not the anonymous evidence. 1080, 2160, and concurrent admission timings were not measured. Turbopack still warns that `path.resolve(getMediaStorageRoot())` traces the project.
+
 ## Rollback
 
 Restore this branch's media files and `packages/db/package.json` / lockfile sharp entry from `de1b0b503a7b722b685becef0fcfb8ccae9b562b`, then `pnpm install --frozen-lockfile`. No database rollback. Existing `organizationId/file.ext` objects remain readable if they match the contract.

@@ -1,10 +1,13 @@
 import {
   createWorkspaceGalleryImage,
+  findWorkspaceGalleryImageByPath,
+  settleGalleryInsert,
   getMediaMaxBytes,
   isAllowedImageMimeType,
   listWorkspaceGalleryImages,
   removeUnassociatedMedia,
   saveOrganizationMedia,
+  withImageAdmission,
 } from "@socialbd/db";
 import { NextResponse } from "next/server";
 
@@ -36,10 +39,12 @@ export async function POST(request: Request) {
 
   let formData: FormData;
   try {
-    formData = await readBoundedFormData(request);
+    formData = await withImageAdmission(() =>
+      readBoundedFormData(request, ["file", "category", "name"]),
+    );
   } catch (error) {
     const message = error instanceof Error ? error.message : "Invalid upload.";
-    const status = message === "Upload is too large." ? 413 : 400;
+    const status = message === "Upload is too large." ? 413 : message === "Image processing is busy." ? 429 : 400;
     return NextResponse.json({ error: message }, { status });
   }
 
@@ -68,22 +73,26 @@ export async function POST(request: Request) {
   try {
     const buffer = Buffer.from(await file.arrayBuffer());
     const saved = await saveOrganizationMedia({ organizationId, buffer, mimeType });
-    let image;
-    try {
-      image = await createWorkspaceGalleryImage({
-        organizationId,
-        uploadedByUserId: userId,
-        name: name || file.name.replace(/\.[^.]+$/, "") || "Uploaded image",
-        category: categoryRaw,
-        mediaPath: saved.relativePath,
-        mediaMimeType: saved.mimeType,
-      });
-    } catch (error) {
-      await removeUnassociatedMedia(saved.relativePath, organizationId);
-      throw error;
+    const settled = await settleGalleryInsert({
+      insert: () =>
+        createWorkspaceGalleryImage({
+          organizationId,
+          uploadedByUserId: userId,
+          name: name || file.name.replace(/\.[^.]+$/, "") || "Uploaded image",
+          category: categoryRaw,
+          mediaPath: saved.relativePath,
+          mediaMimeType: saved.mimeType,
+        }),
+      confirm: () => findWorkspaceGalleryImageByPath(organizationId, saved.relativePath),
+      remove: () => removeUnassociatedMedia(saved.relativePath, organizationId),
+    });
+    if (settled.kind === "inserted" || settled.kind === "kept") {
+      return NextResponse.json({ image: serializeWorkspaceGalleryImage(settled.image) });
     }
-
-    return NextResponse.json({ image: serializeWorkspaceGalleryImage(image) });
+    if (settled.kind === "unknown" || settled.kind === "cleanup-failed") {
+      return NextResponse.json({ error: "Upload could not be confirmed." }, { status: 500 });
+    }
+    return NextResponse.json({ error: "Upload failed." }, { status: 400 });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Upload failed.";
     return NextResponse.json({ error: message }, { status: 400 });

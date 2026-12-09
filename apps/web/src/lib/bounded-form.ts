@@ -6,7 +6,10 @@ export function mediaRequestByteLimit() {
   return getMediaMaxBytes() + MULTIPART_OVERHEAD_BYTES;
 }
 
-export async function readBoundedFormData(request: Request) {
+export async function readBoundedFormData(
+  request: Request,
+  allowedFields: readonly string[],
+) {
   const max = mediaRequestByteLimit();
   const declared = request.headers.get("content-length");
   if (declared !== null && (!/^\d+$/.test(declared) || Number(declared) > max)) {
@@ -42,9 +45,18 @@ export async function readBoundedFormData(request: Request) {
     throw new Error("Invalid upload.");
   }
 
+  const names = [...formData.keys()];
+  if (names.length > 6 || names.some((name) => !allowedFields.includes(name))) {
+    throw new Error("Invalid upload.");
+  }
   const files = formData.getAll("file").filter((part) => part instanceof File);
   if (files.length > 1) {
     throw new Error("Choose one image file.");
+  }
+  for (const [name, value] of formData.entries()) {
+    if (name !== "file" && value instanceof File) {
+      throw new Error("Invalid upload.");
+    }
   }
   return formData;
 }

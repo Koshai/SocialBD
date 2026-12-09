@@ -2,17 +2,23 @@ import {
   assertMediaBelongsToOrganization,
   isAllowedImageMimeType,
   readOrganizationMedia,
+  userBelongsToOrganization,
 } from "@socialbd/db";
+import { headers } from "next/headers";
 import { NextResponse } from "next/server";
 
-import { requireActiveOrganization } from "@/lib/dashboard-session";
+import { auth } from "@/lib/auth";
 
 type RouteContext = {
   params: Promise<{ path: string[] }>;
 };
 
 export async function GET(_request: Request, context: RouteContext) {
-  const { organizationId } = await requireActiveOrganization();
+  const session = await auth.api.getSession({ headers: await headers() });
+  const organizationId = session?.session.activeOrganizationId;
+  if (!session || !organizationId || !(await userBelongsToOrganization(session.user.id, organizationId))) {
+    return NextResponse.json({ error: "Not found." }, { status: 404 });
+  }
   const { path: segments } = await context.params;
   let relativePath: string;
   try {

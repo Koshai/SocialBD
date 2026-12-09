@@ -9,7 +9,7 @@ const MAX_BYTES = 8 * 1024 * 1024;
 const ORG_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 const FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,80}\.(jpg|jpeg|png|gif|webp)$/;
 
-export { isAllowedImageMimeType } from "./image-bytes";
+export { isAllowedImageMimeType, withImageAdmission, imageAdmissionLimits } from "./image-bytes";
 
 export function getMediaMaxBytes() {
   return MAX_BYTES;
@@ -81,31 +81,50 @@ function containedAbsolute(relativePath: string) {
   return { ...parsed, root, absolute };
 }
 
-/** Configured root may itself be a deployment link. Descendants must stay inside that root's real path. */
-async function assertInsideTrustedRoot(absolute: string) {
+/**
+ * The configured root may be a deployment link. The organization directory and the file must not be.
+ * The file's real path must be the named file inside that organization directory, not another workspace reached by a junction.
+ */
+async function assertPhysicalOrganizationFile(organizationId: string, absolute: string) {
   const root = path.resolve(getMediaStorageRoot());
-  let trusted: string;
+  let trustedRoot: string;
   try {
-    trusted = await realpath(root);
+    trustedRoot = await realpath(/*turbopackIgnore: true*/ root);
   } catch {
     throw new Error("Invalid media path.");
   }
-  let resolved: string;
+  const orgPath = path.join(root, organizationId);
+  let orgStat;
   try {
-    resolved = await realpath(absolute);
+    orgStat = await lstat(orgPath);
   } catch {
     throw new Error("Invalid media path.");
   }
-  const rel = path.relative(trusted, resolved);
-  if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) {
+  if (orgStat.isSymbolicLink() || !orgStat.isDirectory()) {
     throw new Error("Invalid media path.");
   }
-  const stat = await lstat(absolute);
-  if (stat.isSymbolicLink() || !stat.isFile()) {
+  const orgReal = await realpath(orgPath);
+  if (path.relative(trustedRoot, orgReal) !== organizationId) {
     throw new Error("Invalid media path.");
   }
-  if (stat.size > MAX_BYTES) {
+  let fileStat;
+  try {
+    fileStat = await lstat(absolute);
+  } catch {
+    throw new Error("Invalid media path.");
+  }
+  if (fileStat.isSymbolicLink() || !fileStat.isFile()) {
+    throw new Error("Invalid media path.");
+  }
+  if (fileStat.nlink > 1) {
+    throw new Error("Invalid media path.");
+  }
+  if (fileStat.size > MAX_BYTES) {
     throw new Error("Image must be 8 MB or smaller.");
+  }
+  const fileReal = await realpath(absolute);
+  if (path.relative(orgReal, fileReal) !== path.basename(absolute)) {
+    throw new Error("Invalid media path.");
   }
 }
 
@@ -121,8 +140,9 @@ export function assertMediaBelongsToOrganization(relativePath: string, organizat
 }
 
 export async function readOrganizationMedia(relativePath: string) {
-  const { absolute } = containedAbsolute(relativePath);
-  await assertInsideTrustedRoot(absolute);
+  const located = containedAbsolute(relativePath);
+  const { absolute } = located;
+  await assertPhysicalOrganizationFile(located.organizationId, absolute);
   const flags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0);
   const handle = await open(absolute, flags);
   try {
@@ -150,14 +170,13 @@ export async function saveOrganizationMedia(input: {
   const { absolute } = containedAbsolute(relativePath);
   const directory = path.dirname(absolute);
   await mkdir(directory, { recursive: true });
+  const trustedRoot = await realpath(/*turbopackIgnore: true*/ path.resolve(getMediaStorageRoot()));
   const directoryStat = await lstat(directory);
   if (directoryStat.isSymbolicLink() || !directoryStat.isDirectory()) {
     throw new Error("Invalid media path.");
   }
   const directoryReal = await realpath(directory);
-  const rootReal = await realpath(path.resolve(getMediaStorageRoot()));
-  const rel = path.relative(rootReal, directoryReal);
-  if (rel === ".." || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel) || rel !== input.organizationId) {
+  if (path.relative(trustedRoot, directoryReal) !== input.organizationId) {
     throw new Error("Invalid media path.");
   }
 

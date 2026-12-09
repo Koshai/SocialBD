@@ -2,6 +2,7 @@ import {
   getMediaMaxBytes,
   isAllowedImageMimeType,
   saveOrganizationMedia,
+  withImageAdmission,
 } from "@socialbd/db";
 import { NextResponse } from "next/server";
 
@@ -13,10 +14,10 @@ export async function POST(request: Request) {
 
   let formData: FormData;
   try {
-    formData = await readBoundedFormData(request);
+    formData = await withImageAdmission(() => readBoundedFormData(request, ["file"]));
   } catch (error) {
     const message = error instanceof Error ? error.message : "Invalid upload.";
-    const status = message === "Upload is too large." ? 413 : 400;
+    const status = message === "Upload is too large." ? 413 : message === "Image processing is busy." ? 429 : 400;
     return NextResponse.json({ error: message }, { status });
   }
 

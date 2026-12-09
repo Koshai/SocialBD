@@ -2,7 +2,7 @@
 
 **Project status:** CS-01 is accepted and merged as testing infrastructure and characterization through GitHub pull request #6 at `e505cb8`. That is not production, security, accessibility, visual design, or Figma acceptance. SEC-01 is accepted at `b416cdd` as partial dependency remediation only. That is not complete dependency security, production security, deployment, visual design, or product acceptance. R21 remains open.  
 **Governance status:** M0B closure remains in force for implementation outside an authorized package  
-**Active implementation work package:** SEC-02 media containment and image validation. Submitted only after the local checkpoint. Not owner-accepted. Report: `docs/SEC-02-MEDIA-SECURITY.md`.  
+**Active implementation work package:** SEC-02-R1 closure correction on the submitted SEC-02 branch. Not owner-accepted. Report: `docs/SEC-02-MEDIA-SECURITY.md`.  
 **Approved next component:** none beyond SEC-02. SEC-01 is merged at `de1b0b5`. SEC-01A and SEC-01B stay proposed. SEC-01A remains a production release gate. Do not start SEC-01A, SEC-01B, SEC-03, FIX-01, FIX-02, or CS-02.  
 **Browser suites:** run `pnpm test:build` before `next start`. Known nonzero defect and security exits do not skip teardown.  
 **Verified remote baseline:** `de1b0b503a7b722b685becef0fcfb8ccae9b562b` (`origin/main`). Local `main` remains `b860ec05a8bf3d1517b7bc12eb2d15e4fca344c4` and was not reset.  

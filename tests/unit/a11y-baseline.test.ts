@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { a11yDelta, loginA11yBaseline } from "../fixtures/a11y-login";
+import { a11yDelta, loginA11yBaseline, navFindingTarget } from "../fixtures/a11y-login";
 
 describe("accessibility baseline comparison", () => {
   it("rejects a new violating node and a worse ratio", () => {
@@ -22,5 +22,17 @@ describe("accessibility baseline comparison", () => {
       expected,
     );
     expect(newRule.added.some((node) => node.id === "label")).toBe(true);
+  });
+
+  it("keeps one identity for equivalent selectors of the same nav element", () => {
+    const evidence = { navLabel: "Dashboard", href: "/dashboard/ideas", childIndex: 1 };
+    const fromCurrent = navFindingTarget(evidence, 'a[aria-current="page"] > .mt-0\\.5.opacity-80.text-xs');
+    const fromHref = navFindingTarget(evidence, 'a[href$="ideas"] > .mt-0\\.5.opacity-80.text-xs');
+    expect(fromCurrent).toBe(fromHref);
+    const otherChild = navFindingTarget({ ...evidence, childIndex: 0 }, 'a[href$="ideas"] > .block');
+    const otherPage = navFindingTarget({ ...evidence, href: "/dashboard/composer" }, 'a[href$="composer"] > .block');
+    expect(otherChild).not.toBe(fromCurrent);
+    expect(otherPage).not.toBe(fromCurrent);
+    expect(navFindingTarget(null, "button.new")).toBe("button.new");
   });
 });

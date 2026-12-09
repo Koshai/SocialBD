@@ -58,6 +58,14 @@ export const loginA11yBaseline: Record<string, A11yNode[]> = {
   mobile: sharedContrast,
 };
 
+export function navFindingTarget(
+  evidence: { navLabel: string; href: string; childIndex: number } | null,
+  rawTarget: string,
+) {
+  if (!evidence) return rawTarget;
+  return `nav[aria-label="${evidence.navLabel}"] a[href="${evidence.href}"] > :nth-child(${evidence.childIndex + 1})`;
+}
+
 export function a11yDelta(actual: A11yNode[], expected: A11yNode[]) {
   const key = (node: A11yNode) => `${node.id}|${node.target}`;
   const expectedByKey = new Map(expected.map((node) => [key(node), node]));

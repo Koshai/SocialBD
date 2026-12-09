@@ -13,7 +13,7 @@ export const appA11yBaseline: Record<string, A11yNode[]> = {
   {
     "id": "color-contrast",
     "impact": "serious",
-    "target": ".hover\\:text-foreground.py-2\\.5[href$=\"dashboard\"] > .mt-0\\.5.opacity-80.text-xs",
+    "target": "nav[aria-label=\"Dashboard\"] a[href=\"/dashboard\"] > :nth-child(2)",
     "fg": "#828fa1",
     "bg": "#fafaf9",
     "ratio": 3.14
@@ -21,7 +21,7 @@ export const appA11yBaseline: Record<string, A11yNode[]> = {
   {
     "id": "color-contrast",
     "impact": "serious",
-    "target": "a[aria-current=\"page\"] > .block.font-medium.text-sm",
+    "target": "nav[aria-label=\"Dashboard\"] a[href=\"/dashboard/ideas\"] > :nth-child(1)",
     "fg": "#0d9488",
     "bg": "#e7f4f3",
     "ratio": 3.32
@@ -29,7 +29,7 @@ export const appA11yBaseline: Record<string, A11yNode[]> = {
   {
     "id": "color-contrast",
     "impact": "serious",
-    "target": "a[aria-current=\"page\"] > .mt-0\\.5.opacity-80.text-xs",
+    "target": "nav[aria-label=\"Dashboard\"] a[href=\"/dashboard/ideas\"] > :nth-child(2)",
     "fg": "#3ca89f",
     "bg": "#fafaf9",
     "ratio": 2.75
@@ -37,7 +37,7 @@ export const appA11yBaseline: Record<string, A11yNode[]> = {
   {
     "id": "color-contrast",
     "impact": "serious",
-    "target": ".hover\\:text-foreground.py-2\\.5[href$=\"composer\"] > .mt-0\\.5.opacity-80.text-xs",
+    "target": "nav[aria-label=\"Dashboard\"] a[href=\"/dashboard/composer\"] > :nth-child(2)",
     "fg": "#828fa1",
     "bg": "#fafaf9",
     "ratio": 3.14
@@ -45,7 +45,7 @@ export const appA11yBaseline: Record<string, A11yNode[]> = {
   {
     "id": "color-contrast",
     "impact": "serious",
-    "target": ".hover\\:text-foreground.py-2\\.5[href$=\"posts\"] > .mt-0\\.5.opacity-80.text-xs",
+    "target": "nav[aria-label=\"Dashboard\"] a[href=\"/dashboard/posts\"] > :nth-child(2)",
     "fg": "#828fa1",
     "bg": "#fafaf9",
     "ratio": 3.14
@@ -53,7 +53,7 @@ export const appA11yBaseline: Record<string, A11yNode[]> = {
   {
     "id": "color-contrast",
     "impact": "serious",
-    "target": ".hover\\:text-foreground.py-2\\.5[href$=\"calendar\"] > .mt-0\\.5.opacity-80.text-xs",
+    "target": "nav[aria-label=\"Dashboard\"] a[href=\"/dashboard/calendar\"] > :nth-child(2)",
     "fg": "#828fa1",
     "bg": "#fafaf9",
     "ratio": 3.14
@@ -61,7 +61,7 @@ export const appA11yBaseline: Record<string, A11yNode[]> = {
   {
     "id": "color-contrast",
     "impact": "serious",
-    "target": "a[href$=\"accounts\"] > .mt-0\\.5.opacity-80.text-xs",
+    "target": "nav[aria-label=\"Dashboard\"] a[href=\"/dashboard/accounts\"] > :nth-child(2)",
     "fg": "#828fa1",
     "bg": "#fafaf9",
     "ratio": 3.14
@@ -69,7 +69,7 @@ export const appA11yBaseline: Record<string, A11yNode[]> = {
   {
     "id": "color-contrast",
     "impact": "serious",
-    "target": "a[href$=\"analytics\"] > .mt-0\\.5.opacity-80.text-xs",
+    "target": "nav[aria-label=\"Dashboard\"] a[href=\"/dashboard/analytics\"] > :nth-child(2)",
     "fg": "#828fa1",
     "bg": "#fafaf9",
     "ratio": 3.14
@@ -77,7 +77,7 @@ export const appA11yBaseline: Record<string, A11yNode[]> = {
   {
     "id": "color-contrast",
     "impact": "serious",
-    "target": "a[href$=\"approvals\"] > .mt-0\\.5.opacity-80.text-xs",
+    "target": "nav[aria-label=\"Dashboard\"] a[href=\"/dashboard/approvals\"] > :nth-child(2)",
     "fg": "#828fa1",
     "bg": "#fafaf9",
     "ratio": 3.14
@@ -85,7 +85,7 @@ export const appA11yBaseline: Record<string, A11yNode[]> = {
   {
     "id": "color-contrast",
     "impact": "serious",
-    "target": "a[href$=\"settings\"] > .mt-0\\.5.opacity-80.text-xs",
+    "target": "nav[aria-label=\"Dashboard\"] a[href=\"/dashboard/settings\"] > :nth-child(2)",
     "fg": "#828fa1",
     "bg": "#fafaf9",
     "ratio": 3.14
@@ -135,7 +135,7 @@ export const appA11yBaseline: Record<string, A11yNode[]> = {
   {
     "id": "color-contrast",
     "impact": "serious",
-    "target": ".hover\\:text-foreground.py-2\\.5[href$=\"dashboard\"] > .mt-0\\.5.opacity-80.text-xs",
+    "target": "nav[aria-label=\"Dashboard\"] a[href=\"/dashboard\"] > :nth-child(2)",
     "fg": "#828fa1",
     "bg": "#fafaf9",
     "ratio": 3.14
@@ -143,7 +143,7 @@ export const appA11yBaseline: Record<string, A11yNode[]> = {
   {
     "id": "color-contrast",
     "impact": "serious",
-    "target": "a[href$=\"ideas\"] > .mt-0\\.5.opacity-80.text-xs",
+    "target": "nav[aria-label=\"Dashboard\"] a[href=\"/dashboard/ideas\"] > :nth-child(2)",
     "fg": "#828fa1",
     "bg": "#fafaf9",
     "ratio": 3.14
@@ -151,7 +151,7 @@ export const appA11yBaseline: Record<string, A11yNode[]> = {
   {
     "id": "color-contrast",
     "impact": "serious",
-    "target": ".bg-primary\\/10[aria-current=\"page\"][href$=\"composer\"] > .block.font-medium.text-sm",
+    "target": "nav[aria-label=\"Dashboard\"] a[href=\"/dashboard/composer\"] > :nth-child(1)",
     "fg": "#0d9488",
     "bg": "#e7f4f3",
     "ratio": 3.32
@@ -159,7 +159,7 @@ export const appA11yBaseline: Record<string, A11yNode[]> = {
   {
     "id": "color-contrast",
     "impact": "serious",
-    "target": ".bg-primary\\/10[aria-current=\"page\"][href$=\"composer\"] > .mt-0\\.5.opacity-80.text-xs",
+    "target": "nav[aria-label=\"Dashboard\"] a[href=\"/dashboard/composer\"] > :nth-child(2)",
     "fg": "#3ca89f",
     "bg": "#fafaf9",
     "ratio": 2.75
@@ -167,7 +167,7 @@ export const appA11yBaseline: Record<string, A11yNode[]> = {
   {
     "id": "color-contrast",
     "impact": "serious",
-    "target": ".hover\\:text-foreground.py-2\\.5[href$=\"posts\"] > .mt-0\\.5.opacity-80.text-xs",
+    "target": "nav[aria-label=\"Dashboard\"] a[href=\"/dashboard/posts\"] > :nth-child(2)",
     "fg": "#828fa1",
     "bg": "#fafaf9",
     "ratio": 3.14
@@ -175,7 +175,7 @@ export const appA11yBaseline: Record<string, A11yNode[]> = {
   {
     "id": "color-contrast",
     "impact": "serious",
-    "target": ".hover\\:text-foreground.py-2\\.5[href$=\"calendar\"] > .mt-0\\.5.opacity-80.text-xs",
+    "target": "nav[aria-label=\"Dashboard\"] a[href=\"/dashboard/calendar\"] > :nth-child(2)",
     "fg": "#828fa1",
     "bg": "#fafaf9",
     "ratio": 3.14
@@ -183,7 +183,7 @@ export const appA11yBaseline: Record<string, A11yNode[]> = {
   {
     "id": "color-contrast",
     "impact": "serious",
-    "target": "a[href$=\"accounts\"] > .mt-0\\.5.opacity-80.text-xs",
+    "target": "nav[aria-label=\"Dashboard\"] a[href=\"/dashboard/accounts\"] > :nth-child(2)",
     "fg": "#828fa1",
     "bg": "#fafaf9",
     "ratio": 3.14
@@ -191,7 +191,7 @@ export const appA11yBaseline: Record<string, A11yNode[]> = {
   {
     "id": "color-contrast",
     "impact": "serious",
-    "target": "a[href$=\"analytics\"] > .mt-0\\.5.opacity-80.text-xs",
+    "target": "nav[aria-label=\"Dashboard\"] a[href=\"/dashboard/analytics\"] > :nth-child(2)",
     "fg": "#828fa1",
     "bg": "#fafaf9",
     "ratio": 3.14
@@ -199,7 +199,7 @@ export const appA11yBaseline: Record<string, A11yNode[]> = {
   {
     "id": "color-contrast",
     "impact": "serious",
-    "target": "a[href$=\"approvals\"] > .mt-0\\.5.opacity-80.text-xs",
+    "target": "nav[aria-label=\"Dashboard\"] a[href=\"/dashboard/approvals\"] > :nth-child(2)",
     "fg": "#828fa1",
     "bg": "#fafaf9",
     "ratio": 3.14
@@ -207,7 +207,7 @@ export const appA11yBaseline: Record<string, A11yNode[]> = {
   {
     "id": "color-contrast",
     "impact": "serious",
-    "target": "a[href$=\"settings\"] > .mt-0\\.5.opacity-80.text-xs",
+    "target": "nav[aria-label=\"Dashboard\"] a[href=\"/dashboard/settings\"] > :nth-child(2)",
     "fg": "#828fa1",
     "bg": "#fafaf9",
     "ratio": 3.14
@@ -323,7 +323,7 @@ export const appA11yBaseline: Record<string, A11yNode[]> = {
   {
     "id": "color-contrast",
     "impact": "serious",
-    "target": ".bg-primary\\/10[aria-current=\"page\"][href$=\"composer\"] > .line-clamp-2",
+    "target": "nav[aria-label=\"Main navigation\"] a[href=\"/dashboard/composer\"] > :nth-child(1)",
     "fg": "#0d9488",
     "bg": "#e7f4f3",
     "ratio": 3.32

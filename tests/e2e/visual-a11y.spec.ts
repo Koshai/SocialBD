@@ -2,7 +2,7 @@ import { writeFile } from "node:fs/promises";
 
 import AxeBuilder from "@axe-core/playwright";
 
-import { a11yDelta, type A11yNode } from "../fixtures/a11y-login";
+import { a11yDelta, navFindingTarget, type A11yNode } from "../fixtures/a11y-login";
 import { appA11yBaseline } from "../fixtures/a11y-app";
 import { orgA } from "../fixtures/cs01-ids";
 import { expect, test } from "./harness";
@@ -38,8 +38,32 @@ for (const item of [
     }
     await expect(page).toHaveURL(new RegExp(`${item.path}$`));
     await expect(page.getByRole("heading", { name: item.heading })).toBeVisible();
+    if (item.id === "ideas") {
+      await expect(page.locator('nav[aria-label="Dashboard"] a[href="/dashboard/ideas"]')).toHaveAttribute("aria-current", "page");
+    }
     const results = await new AxeBuilder({ page }).analyze();
-    const actual = nodesFrom(results);
+    const raw = nodesFrom(results);
+    const evidence = await page.evaluate((selectors) => {
+      return selectors.map((selector) => {
+        const element = document.querySelector(selector);
+        const anchor = element?.closest("a[href]");
+        const nav = anchor?.closest("nav[aria-label]");
+        if (!element || !anchor || !nav) return null;
+        let child: Element = element;
+        while (child.parentElement && child.parentElement !== anchor) child = child.parentElement;
+        const childIndex = [...anchor.children].indexOf(child);
+        if (childIndex < 0) return null;
+        return {
+          navLabel: nav.getAttribute("aria-label") ?? "",
+          href: anchor.getAttribute("href") ?? "",
+          childIndex,
+        };
+      });
+    }, raw.map((node) => node.target));
+    const actual = raw.map((node, index) => ({
+      ...node,
+      target: navFindingTarget(evidence[index], node.target),
+    }));
     const key = `${testInfo.project.name}-${item.id}`;
     if (process.env.CS01_RECORD_A11Y === "1") {
       await writeFile(`test-results/a11y-${key}.json`, JSON.stringify(actual, null, 2));

@@ -10,17 +10,17 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@better-auth/drizzle-adapter": "^1.6.11",
+    "@better-auth/drizzle-adapter": "1.6.35",
     "@socialbd/db": "workspace:*",
     "@socialbd/ui": "workspace:*",
-    "better-auth": "^1.6.11",
+    "better-auth": "1.6.35",
     "bullmq": "^5.41.0",
     "ioredis": "^5.6.0",
     "dotenv": "^17.4.2",
-    "next": "16.2.6",
+    "next": "16.4.5",
     "react": "19.2.4",
     "react-dom": "19.2.4",
-    "sharp": "^0.34.5"
+    "sharp": "0.35.6"
   },
   "devDependencies": {
     "@socialbd/eslint-config": "workspace:*",
@@ -30,7 +30,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "16.2.6",
+    "eslint-config-next": "16.4.5",
     "tailwindcss": "^4",
     "typescript": "^5.8.3"
   }

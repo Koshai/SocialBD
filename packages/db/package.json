@@ -30,7 +30,7 @@
   },
   "dependencies": {
     "dotenv": "^17.4.2",
-    "drizzle-orm": "^0.40.0",
+    "drizzle-orm": "0.45.4",
     "pg": "^8.20.0"
   },
   "devDependencies": {

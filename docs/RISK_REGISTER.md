@@ -29,4 +29,4 @@ M0A findings. "Confirmed" means the code or command output shows it. "Hypothesis
 
 ## Audit command
 
-`pnpm audit --audit-level=low` exited 1 in about 2.1 seconds. Counts are from `pnpm audit --json` metadata. Advisory titles were summarized; lockfile upgrades were not applied.
+The 2026-12-09 SEC-01 audit replaced the earlier unapplied inventory. After the same-major upgrades and overrides, `pnpm audit --json` still exits 1: 15 unique advisories, path counts low 5, moderate 9, high 2, critical 3. Remaining critical production finding is better-auth GHSA-965c-763c-88jm, which needs better-auth 1.7.7 and is not authorized in SEC-01. Tinypool criticals are Vitest 3 test-worker exposure and need Vitest 4. Details are in `docs/SEC-01-DEPENDENCY-SECURITY.md`.

@@ -1,11 +1,11 @@
 # Session handoff
 
-**Project status:** CS-01 is accepted as testing infrastructure and characterization at `4b95b68`. That is not production, security, accessibility, visual design, or Figma acceptance. **Proposed next component:** SEC-01. Do not start SEC-01, SEC-02, SEC-03, FIX-01, FIX-02, CS-02, or dependency remediation until the owner authorizes that package. R21 remains open.  
-**Governance status:** M0B closure remains in force for implementation  
-**Active implementation work package:** CS-01 test foundation. Not accepted.  
-**Approved next component:** none started. SEC-01 is proposed only.  
-**Verified remote baseline:** `b0fcb45529b0ed2cb7643faa4a08f59f074df13b` (`origin/main`). Local `main` remains `b860ec05a8bf3d1517b7bc12eb2d15e4fca344c4`.  
-**Branch:** `feat/cs-01-test-foundation` from `669297e`. Not pushed.  
+**Project status:** CS-01 is accepted and merged as testing infrastructure and characterization through GitHub pull request #6 at `e505cb8`. That is not production, security, accessibility, visual design, or Figma acceptance. **Active package:** SEC-01 dependency security remediation. Do not start SEC-02, SEC-03, FIX-01, FIX-02, CS-02, or Creative Studio. R21 remains open.  
+**Governance status:** M0B closure remains in force for implementation outside the authorized package  
+**Active implementation work package:** SEC-01 submitted locally. Not owner-accepted. Not pushed. Report: `docs/SEC-01-DEPENDENCY-SECURITY.md`.  
+**Approved next component:** none beyond SEC-01.  
+**Verified remote baseline:** `e505cb87bd64ea6eb77de93a6f2fb4c90f5b9043` (`origin/main`). Local `main` remains `b860ec05a8bf3d1517b7bc12eb2d15e4fca344c4` and was not reset.  
+**Branch:** `fix/sec-01-dependency-security` from `e505cb8`. Not pushed.  
 **Report:** `docs/CS-01-ACCEPTANCE.md`  
 **Known risks:** preserved in `docs/M0A_BACKLOG.md` and `docs/RISK_REGISTER.md`  
 **Creative Studio record:** `docs/creative-studio/CS-00.md` and `docs/creative-studio/ADDENDUM.md` (provisional: Nano Banana 2.1 for images, Omni 1.2 Flash for generative video, existing OpenAI chat unchanged)  

@@ -1,6 +1,6 @@
 # FIX-02 Ideas image removal
 
-Submitted locally, including FIX-02-R1. Not owner-accepted, not pushed, and not merged. Independent review of `5fea3e21d602374702d5cc8fc41e407fc6d228c6` passed the normal removal workflows and withheld acceptance because Remove image still required a resolved preview.
+Accepted as the bounded Ideas image-removal correction at `066462a8bbd5bacada317d5a97a306bbee2171f8`, including FIX-02-R1. This is not complete Ideas product acceptance, visual design acceptance, production security certification, or deployment acceptance. Independent review of `5fea3e21d602374702d5cc8fc41e407fc6d228c6` passed the normal removal workflows and withheld acceptance because Remove image still required a resolved preview.
 
 Branch: `fix/fix-02-ideas-image-removal` from `3a57723e7277952e8fb4c0c1ed2bf1334788b82c` (`origin/main` after pull request #10). Local `main` was not moved.
 
@@ -67,3 +67,13 @@ Two cycles after this correction: unit 42 passed and 1 skipped, integration 9, t
 ## Rollback
 
 Restore `idea-gallery-picker.tsx` and remove `idea-gallery-preview.ts`, `tests/unit/idea-gallery-selection.test.ts`, `tests/e2e/ideas-image-removal.spec.ts`, and the mobile removal test from `3a57723`. No migration to reverse.
+
+## Owner acceptance
+
+Accepted on top of `066462a8bbd5bacada317d5a97a306bbee2171f8`. The original implementation is `5fea3e21d602374702d5cc8fc41e407fc6d228c6`. Removing an image detaches the idea association. It does not delete the workspace gallery row or the stored media file.
+
+Independently verified behavior: starter and workspace removal; removal while the image is outside the current category and search; starter and workspace replacement; cancel keeps the stored association; a failed save keeps the stored association; opening different ideas does not keep the previous preview; a metadata lookup that returns HTTP 500 still allows removal and save; a delayed `category=all` response does not restore a cleared selection; campaign, title, body, status, and tags remain; both association columns persist as SQL null; the original gallery row and media stay readable; composer handoff after removal does not attach the removed image; mobile Bangla dark starter removal works.
+
+Independent checkpoint `066462a`: frozen-lockfile installation passed; unit 42 passed and 1 Windows file-symlink skip; integration 9; functional e2e 45; dedicated visual 45; 141 ordinary passing executions; security 5 passed, exit 0; defects 7 passed and 1 failed; R16, R21, and all three R22 assertions pass; R23 remains failing; uncached typecheck passed; fresh Next.js 16.4.5 production build passed; independent `WEB_BUILD_ID` `bbTkpmdJBbHyXUuhgyLxX`; injected environment count 0; disposable cleanup passed. The corrective implementation cycles `wmx1YT5fUynaVZJbEKLbY` and `uUNy_QZG---8FH2X_NWeX` are also evidence. Earlier mixed-source and failed-import cycles are not acceptance evidence. Visual references were not regenerated.
+
+A failed media-byte response was not separately exercised in the browser. Removal availability is independent of byte availability by source inspection. The historical CS-01C starter-click failure is not attributed to the workspace-preview cache. R23, R24, and R25 remain open. `GET /api/gallery?category=all` retrieves the entire organization gallery. Tenant-scoped asset-by-id retrieval and bounded gallery listing are prerequisites for large-scale Creative Studio gallery integration and are not implemented. R25 does not block the provider-independent CS-02 foundation. Dependency advisories and release gates remain open. SEC-02 and SEC-03 limitations are unchanged. The Windows file-symlink skip remains. No Figma design reference is approved. No production data access or live-provider verification occurred. CS-02 is the next proposed package and is not started.

@@ -32,6 +32,31 @@ export type CalendarPost = PostWithChannel & {
   displayAt: Date;
 };
 
+function asDb(client: unknown) {
+  return client as typeof db;
+}
+
+async function requireConnectedAccount(
+  client: typeof db,
+  organizationId: string,
+  connectedAccountId: string,
+) {
+  const [row] = await client
+    .select({ id: connectedAccount.id })
+    .from(connectedAccount)
+    .where(
+      and(
+        eq(connectedAccount.id, connectedAccountId),
+        eq(connectedAccount.organizationId, organizationId),
+      ),
+    )
+    .for("update")
+    .limit(1);
+  if (!row) {
+    throw new Error("That relationship is not available.");
+  }
+}
+
 export async function createPost(input: {
   organizationId: string;
   connectedAccountId: string;
@@ -48,7 +73,6 @@ export async function createPost(input: {
   if (!trimmedBody && !input.mediaPath) {
     throw new Error("Add a caption or an image.");
   }
-
   const scheduledAt = input.scheduledAt ?? null;
   let status: PostStatus = "draft";
 
@@ -61,7 +85,9 @@ export async function createPost(input: {
     status = "scheduled";
   }
 
-  const [row] = await db
+  const row = await db.transaction(async (tx) => {
+  await requireConnectedAccount(asDb(tx), input.organizationId, input.connectedAccountId);
+  const [created] = await tx
     .insert(post)
     .values({
       id: crypto.randomUUID(),
@@ -79,6 +105,8 @@ export async function createPost(input: {
       updatedAt: now,
     })
     .returning();
+  return created;
+  });
 
   return row;
 }
@@ -161,7 +189,13 @@ export async function listPostsFiltered(query: PostListQuery): Promise<PostListR
   const rows = await db
     .select(postListSelect)
     .from(post)
-    .innerJoin(connectedAccount, eq(post.connectedAccountId, connectedAccount.id))
+    .innerJoin(
+      connectedAccount,
+      and(
+        eq(post.connectedAccountId, connectedAccount.id),
+        eq(connectedAccount.organizationId, post.organizationId),
+      ),
+    )
     .where(and(...conditions))
     .orderBy(desc(post.createdAt), desc(post.id))
     .limit(limit + 1);
@@ -277,7 +311,13 @@ export async function getPostForPublish(postId: string, organizationId?: string)
       pageAccessToken: connectedAccount.accessToken,
     })
     .from(post)
-    .innerJoin(connectedAccount, eq(post.connectedAccountId, connectedAccount.id))
+    .innerJoin(
+      connectedAccount,
+      and(
+        eq(post.connectedAccountId, connectedAccount.id),
+        eq(connectedAccount.organizationId, post.organizationId),
+      ),
+    )
     .where(and(...conditions))
     .limit(1);
 
@@ -298,7 +338,13 @@ export async function getPublishedPostPlatformContext(
       pageAccessToken: connectedAccount.accessToken,
     })
     .from(post)
-    .innerJoin(connectedAccount, eq(post.connectedAccountId, connectedAccount.id))
+    .innerJoin(
+      connectedAccount,
+      and(
+        eq(post.connectedAccountId, connectedAccount.id),
+        eq(connectedAccount.organizationId, post.organizationId),
+      ),
+    )
     .where(and(eq(post.id, postId), eq(post.organizationId, organizationId)))
     .limit(1);
 
@@ -349,7 +395,13 @@ export async function listCalendarPosts(
       pageId: connectedAccount.providerAccountId,
     })
     .from(post)
-    .innerJoin(connectedAccount, eq(post.connectedAccountId, connectedAccount.id))
+    .innerJoin(
+      connectedAccount,
+      and(
+        eq(post.connectedAccountId, connectedAccount.id),
+        eq(connectedAccount.organizationId, post.organizationId),
+      ),
+    )
     .where(
       and(
         eq(post.organizationId, organizationId),
@@ -478,7 +530,13 @@ export async function getPostDetail(
       pageId: connectedAccount.providerAccountId,
     })
     .from(post)
-    .innerJoin(connectedAccount, eq(post.connectedAccountId, connectedAccount.id))
+    .innerJoin(
+      connectedAccount,
+      and(
+        eq(post.connectedAccountId, connectedAccount.id),
+        eq(connectedAccount.organizationId, post.organizationId),
+      ),
+    )
     .where(and(eq(post.id, postId), eq(post.organizationId, organizationId)))
     .limit(1);
 
@@ -506,7 +564,6 @@ export async function updateEditablePost(input: {
   if (!trimmedBody && !input.mediaPath) {
     throw new Error("Add a caption or an image.");
   }
-
   const now = new Date();
   const scheduledAt = input.scheduledAt ?? null;
   let status: PostStatus = "draft";
@@ -519,25 +576,29 @@ export async function updateEditablePost(input: {
     throw new Error("Schedule time must be in the future.");
   }
 
-  const [updated] = await db
-    .update(post)
-    .set({
-      connectedAccountId: input.connectedAccountId,
-      body: trimmedBody,
-      mediaPath: input.mediaPath ?? null,
-      mediaMimeType: input.mediaMimeType ?? null,
-      status,
-      scheduledAt: nextScheduledAt,
-      updatedAt: now,
-    })
-    .where(
-      and(
-        eq(post.id, input.postId),
-        eq(post.organizationId, input.organizationId),
-        inArray(post.status, EDITABLE_STATUSES),
-      ),
-    )
-    .returning();
+  const updated = await db.transaction(async (tx) => {
+    await requireConnectedAccount(asDb(tx), input.organizationId, input.connectedAccountId);
+    const [row] = await tx
+      .update(post)
+      .set({
+        connectedAccountId: input.connectedAccountId,
+        body: trimmedBody,
+        mediaPath: input.mediaPath ?? null,
+        mediaMimeType: input.mediaMimeType ?? null,
+        status,
+        scheduledAt: nextScheduledAt,
+        updatedAt: now,
+      })
+      .where(
+        and(
+          eq(post.id, input.postId),
+          eq(post.organizationId, input.organizationId),
+          inArray(post.status, EDITABLE_STATUSES),
+        ),
+      )
+      .returning();
+    return row;
+  });
 
   if (!updated) {
     throw new Error("Post not found or cannot be edited.");
@@ -581,6 +642,7 @@ export async function duplicatePosts(input: {
   const created: Array<{ id: string; status: PostStatus; scheduledAt: Date | null }> = [];
 
   for (const source of sources) {
+    await requireConnectedAccount(db, input.organizationId, source.connectedAccountId);
     const targetAt = input.scheduledAtByPostId[source.id];
     if (!targetAt || Number.isNaN(targetAt.getTime())) {
       continue;
@@ -660,6 +722,13 @@ export async function listDueScheduledPostIds(limit = 50) {
   const rows = await db
     .select({ id: post.id })
     .from(post)
+    .innerJoin(
+      connectedAccount,
+      and(
+        eq(post.connectedAccountId, connectedAccount.id),
+        eq(connectedAccount.organizationId, post.organizationId),
+      ),
+    )
     .where(and(eq(post.status, "scheduled"), lte(post.scheduledAt, now)))
     .limit(limit);
 
@@ -681,7 +750,13 @@ export async function listUpcomingScheduledPosts(organizationId: string, limit =
   const rows = await db
     .select(postListSelect)
     .from(post)
-    .innerJoin(connectedAccount, eq(post.connectedAccountId, connectedAccount.id))
+    .innerJoin(
+      connectedAccount,
+      and(
+        eq(post.connectedAccountId, connectedAccount.id),
+        eq(connectedAccount.organizationId, post.organizationId),
+      ),
+    )
     .where(and(eq(post.organizationId, organizationId), eq(post.status, "scheduled")))
     .orderBy(asc(post.scheduledAt), asc(post.id))
     .limit(Math.min(Math.max(limit, 1), 20));
@@ -693,7 +768,13 @@ export async function listDraftPosts(organizationId: string, limit = 5) {
   const rows = await db
     .select(postListSelect)
     .from(post)
-    .innerJoin(connectedAccount, eq(post.connectedAccountId, connectedAccount.id))
+    .innerJoin(
+      connectedAccount,
+      and(
+        eq(post.connectedAccountId, connectedAccount.id),
+        eq(connectedAccount.organizationId, post.organizationId),
+      ),
+    )
     .where(and(eq(post.organizationId, organizationId), eq(post.status, "draft")))
     .orderBy(desc(post.updatedAt), desc(post.id))
     .limit(Math.min(Math.max(limit, 1), 20));
@@ -717,7 +798,13 @@ export async function listPendingApprovalPosts(organizationId: string, limit = 3
       pageId: connectedAccount.providerAccountId,
     })
     .from(post)
-    .innerJoin(connectedAccount, eq(post.connectedAccountId, connectedAccount.id))
+    .innerJoin(
+      connectedAccount,
+      and(
+        eq(post.connectedAccountId, connectedAccount.id),
+        eq(connectedAccount.organizationId, post.organizationId),
+      ),
+    )
     .where(
       and(eq(post.organizationId, organizationId), eq(post.status, "pending_approval")),
     )
@@ -802,7 +889,13 @@ export async function getPostApprovalNotificationContext(postId: string, organiz
       organizationName: organization.name,
     })
     .from(post)
-    .innerJoin(connectedAccount, eq(post.connectedAccountId, connectedAccount.id))
+    .innerJoin(
+      connectedAccount,
+      and(
+        eq(post.connectedAccountId, connectedAccount.id),
+        eq(connectedAccount.organizationId, post.organizationId),
+      ),
+    )
     .innerJoin(user, eq(post.createdByUserId, user.id))
     .innerJoin(organization, eq(post.organizationId, organization.id))
     .where(and(eq(post.id, postId), eq(post.organizationId, organizationId)))

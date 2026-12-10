@@ -28,7 +28,13 @@ export async function listPublishedPostsForAnalytics(organizationId: string, lim
       pageAccessToken: connectedAccount.accessToken,
     })
     .from(post)
-    .innerJoin(connectedAccount, eq(post.connectedAccountId, connectedAccount.id))
+    .innerJoin(
+      connectedAccount,
+      and(
+        eq(post.connectedAccountId, connectedAccount.id),
+        eq(connectedAccount.organizationId, post.organizationId),
+      ),
+    )
     .where(
       and(
         eq(post.organizationId, organizationId),

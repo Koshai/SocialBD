@@ -22,7 +22,11 @@ export async function listContentTags(organizationId: string) {
   return rows as ContentTagRow[];
 }
 
-export async function findOrCreateContentTags(organizationId: string, tagNames: string[]) {
+export async function findOrCreateContentTags(
+  organizationId: string,
+  tagNames: string[],
+  client: typeof db = db,
+) {
   const normalized = [
     ...new Set(tagNames.map(normalizeTagName).filter((name) => name.length > 0)),
   ];
@@ -30,7 +34,7 @@ export async function findOrCreateContentTags(organizationId: string, tagNames: 
   const result: ContentTagRow[] = [];
 
   for (const name of normalized) {
-    const [existing] = await db
+    const [existing] = await client
       .select({ id: contentTag.id, name: contentTag.name })
       .from(contentTag)
       .where(and(eq(contentTag.organizationId, organizationId), eq(contentTag.name, name)))
@@ -42,7 +46,7 @@ export async function findOrCreateContentTags(organizationId: string, tagNames: 
     }
 
     const now = new Date();
-    const [created] = await db
+    const [created] = await client
       .insert(contentTag)
       .values({
         id: crypto.randomUUID(),

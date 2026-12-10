@@ -51,7 +51,8 @@ async function loadTagsForIdeas(ideaIds: string[]) {
       tagName: contentTag.name,
     })
     .from(contentIdeaTag)
-    .innerJoin(contentTag, eq(contentIdeaTag.tagId, contentTag.id))
+    .innerJoin(contentIdea, eq(contentIdeaTag.ideaId, contentIdea.id))
+    .innerJoin(contentTag, and(eq(contentIdeaTag.tagId, contentTag.id), eq(contentTag.organizationId, contentIdea.organizationId)))
     .where(inArray(contentIdeaTag.ideaId, ideaIds));
 
   const map = new Map<string, string[]>();
@@ -63,18 +64,37 @@ async function loadTagsForIdeas(ideaIds: string[]) {
   return map;
 }
 
+const RELATIONSHIP_ERROR = "That relationship is not available.";
+
+function asDb(client: unknown) {
+  return client as typeof db;
+}
+
+const ownedCampaign = and(
+  eq(contentIdea.campaignId, campaign.id),
+  eq(campaign.organizationId, contentIdea.organizationId),
+);
+const ownedGallery = and(
+  eq(contentIdea.workspaceGalleryId, workspaceGalleryImage.id),
+  eq(workspaceGalleryImage.organizationId, contentIdea.organizationId),
+);
+
 const ideaSelect = {
   id: contentIdea.id,
   title: contentIdea.title,
   body: contentIdea.body,
   status: contentIdea.status,
-  campaignId: contentIdea.campaignId,
+  campaignId: sql<string | null>`case when ${campaign.id} is null then null else ${contentIdea.campaignId} end`,
   campaignName: campaign.name,
   createdByUserId: contentIdea.createdByUserId,
   authorName: user.name,
-  promotedPostId: contentIdea.promotedPostId,
+  promotedPostId: sql<string | null>`case when exists (
+    select 1 from post promoted
+    where promoted.id = ${contentIdea.promotedPostId}
+      and promoted.organization_id = ${contentIdea.organizationId}
+  ) then ${contentIdea.promotedPostId} else null end`,
   galleryImageId: contentIdea.galleryImageId,
-  workspaceGalleryId: contentIdea.workspaceGalleryId,
+  workspaceGalleryId: sql<string | null>`case when ${workspaceGalleryImage.id} is null then null else ${contentIdea.workspaceGalleryId} end`,
   workspaceGalleryMediaPath: workspaceGalleryImage.mediaPath,
   workspaceGalleryMediaMimeType: workspaceGalleryImage.mediaMimeType,
   createdAt: contentIdea.createdAt,
@@ -118,6 +138,7 @@ export async function listContentIdeas(input: {
   }
   if (input.campaignId && input.campaignId !== "all") {
     conditions.push(eq(contentIdea.campaignId, input.campaignId));
+    conditions.push(eq(campaign.organizationId, input.organizationId));
   }
 
   let ideaIdsForTag: string[] | null = null;
@@ -125,6 +146,8 @@ export async function listContentIdeas(input: {
     const tagged = await db
       .select({ ideaId: contentIdeaTag.ideaId })
       .from(contentIdeaTag)
+      .innerJoin(contentTag, and(eq(contentIdeaTag.tagId, contentTag.id), eq(contentTag.organizationId, input.organizationId)))
+      .innerJoin(contentIdea, and(eq(contentIdeaTag.ideaId, contentIdea.id), eq(contentIdea.organizationId, input.organizationId)))
       .where(eq(contentIdeaTag.tagId, input.tagId));
     ideaIdsForTag = tagged.map((row) => row.ideaId);
     if (ideaIdsForTag.length === 0) {
@@ -137,8 +160,8 @@ export async function listContentIdeas(input: {
     .select(ideaSelect)
     .from(contentIdea)
     .innerJoin(user, eq(contentIdea.createdByUserId, user.id))
-    .leftJoin(campaign, eq(contentIdea.campaignId, campaign.id))
-    .leftJoin(workspaceGalleryImage, eq(contentIdea.workspaceGalleryId, workspaceGalleryImage.id))
+    .leftJoin(campaign, ownedCampaign)
+    .leftJoin(workspaceGalleryImage, ownedGallery)
     .where(and(...conditions))
     .orderBy(desc(contentIdea.updatedAt));
 
@@ -156,8 +179,8 @@ export async function getContentIdea(ideaId: string, organizationId: string) {
     .select(ideaSelect)
     .from(contentIdea)
     .innerJoin(user, eq(contentIdea.createdByUserId, user.id))
-    .leftJoin(campaign, eq(contentIdea.campaignId, campaign.id))
-    .leftJoin(workspaceGalleryImage, eq(contentIdea.workspaceGalleryId, workspaceGalleryImage.id))
+    .leftJoin(campaign, ownedCampaign)
+    .leftJoin(workspaceGalleryImage, ownedGallery)
     .where(and(eq(contentIdea.id, ideaId), eq(contentIdea.organizationId, organizationId)))
     .limit(1);
 
@@ -172,18 +195,60 @@ export async function getContentIdea(ideaId: string, organizationId: string) {
   } as ContentIdeaWithMeta;
 }
 
-async function syncIdeaTags(ideaId: string, organizationId: string, tagNames: string[]) {
-  await db.delete(contentIdeaTag).where(eq(contentIdeaTag.ideaId, ideaId));
+async function syncIdeaTags(
+  client: typeof db,
+  ideaId: string,
+  organizationId: string,
+  tagNames: string[],
+) {
+  await client.delete(contentIdeaTag).where(eq(contentIdeaTag.ideaId, ideaId));
 
-  const tags = await findOrCreateContentTags(organizationId, tagNames);
+  const tags = await findOrCreateContentTags(organizationId, tagNames, client);
   if (tags.length === 0) return;
 
-  await db.insert(contentIdeaTag).values(
+  await client.insert(contentIdeaTag).values(
     tags.map((tag) => ({
       ideaId,
       tagId: tag.id,
     })),
   );
+}
+
+async function requireCampaign(
+  client: typeof db,
+  organizationId: string,
+  campaignId: string | null,
+) {
+  if (!campaignId) return null;
+  const [row] = await client
+    .select({ id: campaign.id })
+    .from(campaign)
+    .where(and(eq(campaign.id, campaignId), eq(campaign.organizationId, organizationId)))
+    .for("update")
+    .limit(1);
+  if (!row) throw new Error(RELATIONSHIP_ERROR);
+  return row.id;
+}
+
+async function requireWorkspaceGallery(
+  client: typeof db,
+  organizationId: string,
+  workspaceGalleryId: string | null,
+) {
+  if (!workspaceGalleryId) return null;
+  const [row] = await client
+    .select({ id: workspaceGalleryImage.id })
+    .from(workspaceGalleryImage)
+    .where(
+      and(
+        eq(workspaceGalleryImage.id, workspaceGalleryId),
+        eq(workspaceGalleryImage.organizationId, organizationId),
+      ),
+    )
+    .for("update")
+    .limit(1);
+  if (!row) throw new Error(RELATIONSHIP_ERROR);
+  return row.id;
 }
 
 export async function createContentIdea(input: {
@@ -206,24 +271,31 @@ export async function createContentIdea(input: {
     workspaceGalleryId: null,
   };
 
-  await db.insert(contentIdea).values({
-    id,
-    organizationId: input.organizationId,
-    campaignId: input.campaignId ?? null,
-    createdByUserId: input.createdByUserId,
-    title,
-    body,
-    status: input.status ?? "brainstorm",
-    promotedPostId: null,
-    galleryImageId: galleryFields.galleryImageId,
-    workspaceGalleryId: galleryFields.workspaceGalleryId,
-    createdAt: now,
-    updatedAt: now,
+  await db.transaction(async (tx) => {
+    const campaignId = await requireCampaign(asDb(tx), input.organizationId, input.campaignId ?? null);
+    const workspaceGalleryId = await requireWorkspaceGallery(
+      asDb(tx),
+      input.organizationId,
+      galleryFields.workspaceGalleryId,
+    );
+    await tx.insert(contentIdea).values({
+      id,
+      organizationId: input.organizationId,
+      campaignId,
+      createdByUserId: input.createdByUserId,
+      title,
+      body,
+      status: input.status ?? "brainstorm",
+      promotedPostId: null,
+      galleryImageId: galleryFields.galleryImageId,
+      workspaceGalleryId,
+      createdAt: now,
+      updatedAt: now,
+    });
+    if (input.tagNames?.length) {
+      await syncIdeaTags(asDb(tx), id, input.organizationId, input.tagNames);
+    }
   });
-
-  if (input.tagNames?.length) {
-    await syncIdeaTags(id, input.organizationId, input.tagNames);
-  }
 
   const idea = await getContentIdea(id, input.organizationId);
   if (!idea) {
@@ -249,27 +321,34 @@ export async function updateContentIdea(input: {
   if (input.title !== undefined) patch.title = input.title.trim() || "Untitled idea";
   if (input.body !== undefined) patch.body = input.body.trim();
   if (input.status !== undefined) patch.status = input.status;
-  if (input.campaignId !== undefined) patch.campaignId = input.campaignId;
-
   const galleryFields = applyIdeaGalleryFields(input);
   if (galleryFields) {
     patch.galleryImageId = galleryFields.galleryImageId;
-    patch.workspaceGalleryId = galleryFields.workspaceGalleryId;
   }
 
-  const [updated] = await db
-    .update(contentIdea)
-    .set(patch)
-    .where(and(eq(contentIdea.id, input.ideaId), eq(contentIdea.organizationId, input.organizationId)))
-    .returning({ id: contentIdea.id });
-
-  if (!updated) {
-    throw new Error("Idea not found.");
-  }
-
-  if (input.tagNames !== undefined) {
-    await syncIdeaTags(input.ideaId, input.organizationId, input.tagNames);
-  }
+  await db.transaction(async (tx) => {
+    if (input.campaignId !== undefined) {
+      patch.campaignId = await requireCampaign(asDb(tx), input.organizationId, input.campaignId);
+    }
+    if (galleryFields) {
+      patch.workspaceGalleryId = await requireWorkspaceGallery(
+        asDb(tx),
+        input.organizationId,
+        galleryFields.workspaceGalleryId,
+      );
+    }
+    const [updated] = await tx
+      .update(contentIdea)
+      .set(patch)
+      .where(and(eq(contentIdea.id, input.ideaId), eq(contentIdea.organizationId, input.organizationId)))
+      .returning({ id: contentIdea.id });
+    if (!updated) {
+      throw new Error("Idea not found.");
+    }
+    if (input.tagNames !== undefined) {
+      await syncIdeaTags(asDb(tx), input.ideaId, input.organizationId, input.tagNames);
+    }
+  });
 
   return getContentIdea(input.ideaId, input.organizationId);
 }
@@ -296,7 +375,13 @@ export async function markContentIdeaPromoted(input: {
       status: "ready",
       updatedAt: now,
     })
-    .where(and(eq(contentIdea.id, input.ideaId), eq(contentIdea.organizationId, input.organizationId)))
+    .where(
+      and(
+        eq(contentIdea.id, input.ideaId),
+        eq(contentIdea.organizationId, input.organizationId),
+        sql`exists (select 1 from post where post.id = ${input.postId} and post.organization_id = ${input.organizationId})`,
+      ),
+    )
     .returning({ id: contentIdea.id });
 
   return Boolean(updated);

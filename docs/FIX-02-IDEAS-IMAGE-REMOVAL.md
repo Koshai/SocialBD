@@ -1,6 +1,6 @@
 # FIX-02 Ideas image removal
 
-Submitted locally. Not owner-accepted, not pushed, and not merged.
+Submitted locally, including FIX-02-R1. Not owner-accepted, not pushed, and not merged. Independent review of `5fea3e21d602374702d5cc8fc41e407fc6d228c6` passed the normal removal workflows and withheld acceptance because Remove image still required a resolved preview.
 
 Branch: `fix/fix-02-ideas-image-removal` from `3a57723e7277952e8fb4c0c1ed2bf1334788b82c` (`origin/main` after pull request #10). Local `main` was not moved.
 
@@ -49,6 +49,20 @@ Pull request #10 left full-edit validation short of create. `POST /api/posts` re
 ## Limitations
 
 No schema change. No gallery storage redesign. R23 remains. SEC-01A, SEC-01B, SEC-04, SEC-05, and SEC-06 are not started. Creative Studio is not started. No live provider calls. This package is not production, deployment, design, or product acceptance.
+
+## FIX-02-R1
+
+The reviewed commit kept Remove image behind both a preview and a label. An association whose metadata or bytes cannot be resolved therefore still had no removal control.
+
+The control now renders for any starter or workspace association. A resolved preview keeps the existing image and name. An unresolved association uses the existing `ideas.galleryLoadFailed` string inside `ideas.gallerySelected` and still shows Remove image. Empty selection shows no control. The category=all lookup still ignores a response after the selection changes, including a response that arrives after the effect is cancelled. It does not call the selection setter, so a late response cannot restore a cleared association or paint another idea's metadata.
+
+Browser coverage now includes a metadata HTTP 500, where Remove image stays available, save writes both columns as SQL null, reload stays clear, and the gallery row and media bytes remain. A held `category=all` response is released only after Remove image, and the released preview does not return. The starter removal test also keeps the campaign name with the title, body, status, and tags.
+
+The historical CS-01C note that a starter click did not clear a saved id is not attributed to the workspace-preview cache.
+
+`GET /api/gallery?category=all` returns the organization's gallery without a page size. Tenant-scoped retrieval of one asset by id, and a bounded gallery list, are prerequisites for large-scale Creative Studio gallery integration. Neither is implemented here.
+
+Two cycles after this correction: unit 42 passed and 1 skipped, integration 9, typecheck 0, e2e 45, visual 45, defects 7 passed and 1 failed (R23), security 5, teardown 0. Builds `wmx1YT5fUynaVZJbEKLbY` and `uUNy_QZG---8FH2X_NWeX`. Injected env 0. Ordinary passing executions: 42 + 9 + 45 + 45 = 141. The previous 139 remain, plus the two new browser tests. R16, R21, and all three R22 assertions stayed green. R24 is unresolved. Visual references were not regenerated.
 
 ## Rollback
 

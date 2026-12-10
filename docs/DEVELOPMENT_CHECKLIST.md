@@ -57,7 +57,7 @@ Check an item only when `docs/ACCEPTANCE.md` is satisfied. M0A does not check pr
 - [x] SEC-02 accepted at `8ba2f70` as media containment and actual image validation, with the bounded limitations in `docs/SEC-02-MEDIA-SECURITY.md`. Not production security, deployment, product, Figma, or SEC-06 acceptance. R16 remediated.
 - [x] SEC-03 accepted at `500cb94` as bounded tenant-relationship remediation. R21 remediated in application reads and writes. Not production security certification, structural database enforcement, deployment, or product acceptance. Three R22 failures and R23 remain. See `docs/SEC-03-TENANT-INTEGRITY.md`.
 - [x] FIX-01 accepted at `b959b5d` as the R22 caption-only composer correction. Not production, deployment, complete composer, design, or live-provider acceptance. R23 remains. See `docs/FIX-01-CAPTION-ONLY-COMPOSER.md`.
-- [ ] FIX-02 submitted locally on `fix/fix-02-ideas-image-removal`. Not accepted, not pushed, and not merged. See `docs/FIX-02-IDEAS-IMAGE-REMOVAL.md`. Instagram full-edit image validation remains a separate open defect.
+- [ ] FIX-02 submitted locally on `fix/fix-02-ideas-image-removal`, including FIX-02-R1. Not accepted, not pushed, and not merged. See `docs/FIX-02-IDEAS-IMAGE-REMOVAL.md`. Instagram full-edit image validation remains a separate open defect.
 - [ ] Screenshots of Ideas and Create Post
 - [ ] Owner acceptance
 

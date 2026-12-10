@@ -1,6 +1,6 @@
 # SEC-03 tenant relationship integrity
 
-Submitted local remediation. Not owner-accepted. Not pushed.
+Owner-accepted as bounded tenant-relationship remediation at `500cb94`. This is not production security certification, complete tenant isolation, database structural enforcement, deployment acceptance, or product acceptance.
 
 Branch: `fix/sec-03-tenant-integrity` from merged main `c9c8f6c7b0e3ca313443f1dd20923b94f3bea554` (pull request #8). Local `main` was not reset.
 
@@ -78,6 +78,14 @@ Restore `packages/db/src/content-ideas.ts`, `content-tags.ts`, `posts.ts`, `anal
 ## Limits
 
 R22 and R23 are not fixed. Reply-agent joins were not changed. Production capacity and production repair were not done. A green security suite is not production security certification. The Windows file-symlink skip remains an SEC-02 skip.
+
+## Owner acceptance
+
+Independent verification at `500cb9420506a90d0196b817c196e06746b6ea84`, parent `c9c8f6c7b0e3ca313443f1dd20923b94f3bea554`. Frozen-lockfile installation passed. Unit: 40 passed and 1 Windows file-symlink skip. Integration: 9 passed. Functional E2E: 37 passed. Dedicated visual: 45 passed. Ordinary passing executions: 131. Security: 5 passed, exit 0. Known defects: 4 passed and 4 failed. Uncached typecheck passed. Fresh Next.js 16.4.5 production build passed. Independent `WEB_BUILD_ID`: `Wm1XrI74sakTCuhWryBun`. Injected environment count: 0. Disposable resource cleanup passed. R16 and R21 passed. The three R22 assertions and R23 remain failing. The green security suite is not complete production security.
+
+Same-organization campaign, gallery, and account checks use the transaction client and `SELECT FOR UPDATE`. Tag replacement uses that same client. No composite foreign keys or other structural tenant enforcement were implemented. A later migration can add a unique `(id, organization_id)` on the parent and a composite foreign key on `(referenced_id, organization_id)` only after existing mismatched rows are cleared. Nullable campaigns, galleries, and promoted posts stay nullable. Connected accounts stay required on posts. Deletion today is `ON DELETE SET NULL` for the optional idea links and `ON DELETE CASCADE` for the post account. Direct database writers can still introduce inconsistent relationships. `duplicatePosts` remains check-then-insert. Historical invalid relationships are hidden from the scoped reads and are not automatically repaired. Publishing retrieval and due-post discovery exclude a mismatched connected account. Reply-agent joins still match accounts by id only. That finding needs a separate remediation before production Live Agent operation. The new authenticated test did not independently exercise Member A or multi-workspace switching. The five diagnostic SQL statements were reviewed and were not executed as a separate client. No production data was accessed or repaired. SEC-02 limitations remain, including the Windows file-symlink skip. The dependency audit remains 14 unique advisories and 17 module records, and those release gates stay open. No Figma reference is approved.
+
+FIX-01 is the next proposed package and is not started. SEC-01A, SEC-01B, SEC-04, SEC-05, SEC-06, FIX-02, CS-02, and Creative Studio implementation are not started.
 
 ## Verification
 

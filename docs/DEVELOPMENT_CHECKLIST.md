@@ -54,8 +54,9 @@ Check an item only when `docs/ACCEPTANCE.md` is satisfied. M0A does not check pr
 - [x] SEC-01 accepted at `b416cdd` as partial dependency remediation only. Not complete dependency security, production security, deployment, visual design, or product acceptance. See `docs/SEC-01-DEPENDENCY-SECURITY.md`.
 - [ ] SEC-01A proposed only. Better Auth compatibility and security. Production release gate. Not started. Advisories not patched.
 - [ ] SEC-01B proposed only. Vitest and Tinypool. Not started. Advisories not patched.
-- [x] SEC-02 accepted at `8ba2f70` as media containment and actual image validation, with the bounded limitations in `docs/SEC-02-MEDIA-SECURITY.md`. Not production security, deployment, product, Figma, or SEC-06 acceptance. R16 remediated. R21, three R22 failures, and R23 remain.
-- [x] SEC-03 local tenant-integrity submission. Not owner-accepted. Not pushed. See `docs/SEC-03-TENANT-INTEGRITY.md`.
+- [x] SEC-02 accepted at `8ba2f70` as media containment and actual image validation, with the bounded limitations in `docs/SEC-02-MEDIA-SECURITY.md`. Not production security, deployment, product, Figma, or SEC-06 acceptance. R16 remediated.
+- [x] SEC-03 accepted at `500cb94` as bounded tenant-relationship remediation. R21 remediated in application reads and writes. Not production security certification, structural database enforcement, deployment, or product acceptance. Three R22 failures and R23 remain. See `docs/SEC-03-TENANT-INTEGRITY.md`.
+- [ ] FIX-01 proposed only. Not started.
 - [ ] Screenshots of Ideas and Create Post
 - [ ] Owner acceptance
 

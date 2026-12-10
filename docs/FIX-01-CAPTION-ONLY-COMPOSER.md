@@ -1,6 +1,6 @@
 # FIX-01 caption-only composer
 
-Submitted local correction for R22. Not owner-accepted. Not pushed.
+Accepted as the R22 caption-only composer correction at `b959b5d2fe42edc97ec7cdd9b005b16e18d892a9`. This is not production certification, deployment acceptance, complete composer acceptance, design acceptance, or live-provider verification.
 
 Branch: `fix/fix-01-caption-only-composer` from `af042dd20324f71e6515b650f683ced2d080564a` (`origin/main` after pull request #9). Local `main` was not moved.
 
@@ -36,6 +36,14 @@ Two cycles after reading the response before navigation: unit 41 passed and 1 sk
 ## Rollback
 
 Restore the post routes, `post-media-fields.ts`, and the composer, member, and R22 tests from `af042dd`. No schema change.
+
+## Owner acceptance
+
+Accepted on top of `b959b5d`. Caption-only Save draft, Schedule, and Submit for approval are remediated. POST and full-edit PATCH share `parsePostMediaFields`. Omitted, null, and blank media mean absent media. Invalid types and the literal strings `null` and `undefined` are rejected. A nonempty path requires a MIME type and SEC-02 validation. A MIME type without a path is rejected. Caption-only posts store SQL null in both media columns. Schedule-only PATCH is unchanged. Instagram still requires an image. SEC-02 and SEC-03 protections stay in place.
+
+Independent verification: frozen-lockfile installation passed; unit 41 passed and 1 Windows file-symlink skip; integration 9; functional e2e 37; visual 45; 132 ordinary passing executions; security 5 passed, exit 0; defects 7 passed and 1 failed; R16 and R21 green; R23 failing; uncached typecheck passed; fresh Next.js 16.4.5 production build passed; independent `WEB_BUILD_ID` `l6yFK5XBKbVYyFklPJOCp`; injected environment count 0; disposable cleanup passed. The two implementation cycles (`7QdWQ3hfV3T4Q2pskZTuR` and `8eGQO6kMdMqvdy7g_333d`) and that independent cycle are the evidence. Earlier cycles that failed while reading the response after navigation are not acceptance evidence.
+
+The member R22 test does not query the publishing queue or the connected-account column. Route enqueue conditions were inspected: draft and pending-approval submissions do not intentionally enqueue publishing. No live provider execution occurred. R23 remains open under SEC-05. FIX-02 remains proposed and unstarted. The Windows file-symlink test remains skipped. SEC-01 dependency advisories and release gates remain open. SEC-02 and SEC-03 limitations are unchanged. No Figma design reference is approved. The SEC-03 diagnostic SQL alias correction is documentation only and was not executed as a repair.
 
 ## Limits
 

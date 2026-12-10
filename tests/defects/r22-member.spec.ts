@@ -17,9 +17,22 @@ test("R22 caption-only submit for approval persists", async ({ page }) => {
   await expect(page).toHaveURL(/\/dashboard\/composer$/);
   await expect(page.getByRole("heading", { name: "New post" })).toBeVisible();
   await page.getByRole("textbox", { name: /Caption/ }).fill(marker);
-  await page.getByRole("button", { name: "Submit for approval" }).click();
+  const [saved] = await Promise.all([
+    page.waitForResponse((response) => response.url().includes("/api/posts") && response.request().method() === "POST"),
+    page.getByRole("button", { name: "Submit for approval" }).click(),
+  ]);
+  expect(saved.status()).toBe(200);
   const pool = new Pool({ connectionString: acceptanceEnv().DATABASE_URL });
-  const row = await pool.query("select status from post where body = $1", [marker]);
+  const row = await pool.query(
+    "select organization_id, status, media_path, media_mime_type from post where body = $1",
+    [marker],
+  );
   await pool.end();
-  expect(row.rows[0]?.status).toBe("pending_approval");
+  expect(row.rows).toHaveLength(1);
+  expect(row.rows[0]).toMatchObject({
+    organization_id: orgA.id,
+    status: "pending_approval",
+    media_path: null,
+    media_mime_type: null,
+  });
 });

@@ -9,6 +9,7 @@ import { NextResponse } from "next/server";
 
 import { requireActiveOrganization } from "@/lib/dashboard-session";
 import { isLinkedInFeatureEnabled, isLinkedInPlatform } from "@/lib/features/linkedin";
+import { parsePostMediaFields } from "@/lib/post-media-fields";
 import { enqueuePublishPost } from "@/lib/publish-queue";
 
 type RouteContext = {
@@ -89,10 +90,11 @@ export async function PATCH(request: Request, context: RouteContext) {
   const caption = typeof body.body === "string" ? body.body : "";
   const connectedAccountId =
     typeof body.connectedAccountId === "string" ? body.connectedAccountId.trim() : "";
-  const mediaPath =
-    typeof body.mediaPath === "string" ? body.mediaPath.trim() || null : null;
-  const mediaMimeType =
-    typeof body.mediaMimeType === "string" ? body.mediaMimeType.trim() || null : null;
+  const media = parsePostMediaFields(body);
+  if (!media.ok) {
+    return NextResponse.json({ error: media.error }, { status: 400 });
+  }
+  const { mediaPath, mediaMimeType } = media;
   const scheduledAtRaw = body.scheduledAt;
   const scheduledAt =
     scheduledAtRaw === null || scheduledAtRaw === undefined || scheduledAtRaw === ""

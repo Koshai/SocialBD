@@ -32,17 +32,17 @@ test("a member submission is approved into a draft publish job or rejected", asy
   await page.getByRole("link", { name: "Create post" }).click();
   await expect(page).toHaveURL(/\/dashboard\/composer/);
   await page.getByRole("textbox", { name: /Caption/ }).fill(marker);
-  await page.getByRole("button", { name: "Submit for approval" }).click();
-  await expect(page.locator("p[role=alert]")).toHaveText("Invalid image. Upload again.");
-  await page.goto("/dashboard");
-  const submitted = await page.request.post("/api/posts", {
-    data: { connectedAccountId: "cs01-account-a", body: marker, submitForApproval: true },
-  });
+  const [submitted] = await Promise.all([
+    page.waitForResponse((response) => response.url().includes("/api/posts") && response.request().method() === "POST"),
+    page.getByRole("button", { name: "Submit for approval" }).click(),
+  ]);
   expect(submitted.status()).toBe(200);
 
   const pool = new Pool({ connectionString: acceptanceEnv().DATABASE_URL });
-  const pending = await pool.query("select id, status from post where body = $1", [marker]);
+  const pending = await pool.query("select id, status, media_path from post where body = $1", [marker]);
+  expect(pending.rows).toHaveLength(1);
   expect(pending.rows[0].status).toBe("pending_approval");
+  expect(pending.rows[0].media_path).toBeNull();
 
   const owner = await browser.newContext({ storageState: "tests/.auth/owner-a.json" });
   const ownerPage = await owner.newPage();

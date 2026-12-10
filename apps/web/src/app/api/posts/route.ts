@@ -15,6 +15,7 @@ import { requireActiveOrganization } from "@/lib/dashboard-session";
 import { notifyPostSubmittedForApproval } from "@/lib/approval-notifications";
 import { isLinkedInFeatureEnabled, isLinkedInPlatform } from "@/lib/features/linkedin";
 import { resolveCanPublishDirectly } from "@/lib/organization-roles";
+import { parsePostMediaFields } from "@/lib/post-media-fields";
 import { enqueuePublishPost } from "@/lib/publish-queue";
 import {
   parsePostHistoryFilter,
@@ -89,14 +90,14 @@ export async function POST(request: Request) {
       : null;
   const publishNow =
     typeof json === "object" && json !== null && (json as { publishNow?: boolean }).publishNow === true;
-  const mediaPath =
-    typeof json === "object" && json !== null && "mediaPath" in json
-      ? String((json as { mediaPath: unknown }).mediaPath).trim() || null
-      : null;
-  const mediaMimeType =
-    typeof json === "object" && json !== null && "mediaMimeType" in json
-      ? String((json as { mediaMimeType: unknown }).mediaMimeType).trim() || null
-      : null;
+  if (typeof json !== "object" || json === null) {
+    return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
+  }
+  const media = parsePostMediaFields(json);
+  if (!media.ok) {
+    return NextResponse.json({ error: media.error }, { status: 400 });
+  }
+  const { mediaPath, mediaMimeType } = media;
   const submitForApproval =
     typeof json === "object" &&
     json !== null &&

@@ -178,25 +178,27 @@ test("rejects an unsupported upload and an oversized image", async ({ page }) =>
   expect((await oversized.json()).error).toContain("8 MB");
 });
 
-test("a caption-only draft is rejected because null media is coerced to text", async ({ page }) => {
+test("a caption-only draft persists and reloads", async ({ page }) => {
   const marker = `CS01 draft ${randomUUID()}`;
   await openComposer(page);
   await caption(page).fill(marker);
-  await page.getByRole("button", { name: "Save draft" }).click();
-  await expect(page.locator("p[role=alert]")).toHaveText("Invalid image. Upload again.");
-  const row = await withPool((pool) =>
-    pool.query("select count(*) from post where body = $1", [marker]),
-  );
-  expect(Number(row.rows[0].count)).toBe(0);
-
-  await page.goto("/dashboard");
-  const created = await page.request.post("/api/posts", {
-    data: { connectedAccountId: "cs01-account-a", body: marker },
-  });
+  const [created] = await Promise.all([
+    page.waitForResponse((response) => response.url().includes("/api/posts") && response.request().method() === "POST"),
+    page.getByRole("button", { name: "Save draft" }).click(),
+  ]);
   expect(created.status()).toBe(200);
   const saved = await created.json();
-  expect(saved.post.status).toBe("draft");
-  expect(saved.post.organizationId).toBe(orgA.id);
+  const row = await withPool((pool) =>
+    pool.query(
+      "select organization_id, status, media_path, media_mime_type from post where id = $1",
+      [saved.post.id],
+    ),
+  );
+  expect(row.rows).toHaveLength(1);
+  expect(row.rows[0].organization_id).toBe(orgA.id);
+  expect(row.rows[0].status).toBe("draft");
+  expect(row.rows[0].media_path).toBeNull();
+  expect(row.rows[0].media_mime_type).toBeNull();
   expect(await publishJob(saved.post.id)).toEqual([]);
 
   await page.goto(`/dashboard/composer?postId=${saved.post.id}`);
@@ -223,21 +225,16 @@ test("scheduling stores a future Dhaka timestamp and a delayed job", async ({ pa
   await caption(page).fill(marker);
   await page.getByLabel("Schedule (optional)").fill("2030-01-15T10:00");
   await page.screenshot({ path: testInfo.outputPath("composer-schedule.png"), fullPage: true });
-  await page.getByRole("button", { name: "Schedule post" }).click();
-  await expect(page.locator("p[role=alert]")).toHaveText("Invalid image. Upload again.");
-
-  await page.goto("/dashboard");
-  const created = await page.request.post("/api/posts", {
-    data: {
-      connectedAccountId: "cs01-account-a",
-      body: marker,
-      scheduledAt: "2030-01-15T04:00:00.000Z",
-    },
-  });
+  const [created] = await Promise.all([
+    page.waitForResponse((response) => response.url().includes("/api/posts") && response.request().method() === "POST"),
+    page.getByRole("button", { name: "Schedule post" }).click(),
+  ]);
   expect(created.status()).toBe(200);
   const row = await withPool((pool) =>
-    pool.query("select id, status, scheduled_at from post where body = $1", [marker]),
+    pool.query("select id, status, scheduled_at, media_path from post where body = $1", [marker]),
   );
+  expect(row.rows).toHaveLength(1);
+  expect(row.rows[0].media_path).toBeNull();
   expect(row.rows[0].status).toBe("scheduled");
   expect(new Date(row.rows[0].scheduled_at).toISOString()).toBe("2030-01-15T04:00:00.000Z");
   expect(await publishJob(row.rows[0].id)).not.toEqual([]);

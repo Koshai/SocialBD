@@ -39,11 +39,11 @@ Inconsistent disposable rows are not rewritten. The customer's idea title and bo
 Diagnostic SQL, for the disposable database only:
 
 ```sql
-select id from content_idea i
+select i.id from content_idea i
 join campaign c on c.id = i.campaign_id
 where c.organization_id <> i.organization_id;
 
-select id from content_idea i
+select i.id from content_idea i
 join workspace_gallery_image g on g.id = i.workspace_gallery_id
 where g.organization_id <> i.organization_id;
 

@@ -1,0 +1,55 @@
+# FIX-02 Ideas image removal
+
+Submitted locally. Not owner-accepted, not pushed, and not merged.
+
+Branch: `fix/fix-02-ideas-image-removal` from `3a57723e7277952e8fb4c0c1ed2bf1334788b82c` (`origin/main` after pull request #10). Local `main` was not moved.
+
+## Root cause
+
+The pre-change baseline on that commit was unit 41 passed and 1 Windows file-symlink skip, integration 9, functional e2e 37, visual 45, security 5, defects 7 passed and 1 failed (R23). Build id `0HbwJCPSElZTvbRFC1UDO`. Injected env 0.
+
+`IdeaGalleryPicker` kept `selectedWorkspaceMeta` only after a click on a tile in the current grid. The preview used `selectedWorkspaceFromList ?? selectedWorkspaceMeta`. After reopen, meta starts null. A saved workspace image that is not in the current category or search therefore has no preview. The Remove image control renders only when both a preview and a label exist, so that saved image could not be removed from the control. The same fallback could show the previous image when a later idea's workspace id was absent from the grid.
+
+Starter images still resolved through `getGalleryImageById`, independent of the grid. The Ideas API already stored explicit JSON null as SQL null in both association columns, and omitted gallery keys on an unrelated PATCH still leave the stored associations. Remove image was not a gallery delete.
+
+## Correction
+
+`resolveSelectedWorkspacePreview` returns a preview only when its id is the current workspace id. A null selection drops the cache. When the current id is missing from the filtered grid, the picker loads `/api/gallery?category=all` and keeps that preview so Remove image stays available. Choosing a starter or workspace image still replaces the other. Remove image clears both draft fields. Save sends both keys. Cancel closes without PATCH. A failed save leaves the editor open, shows the error, and does not write nulls. The workspace gallery row and its stored bytes are not deleted.
+
+Layout, controls, styling, and translations are unchanged. Visual references were not regenerated. SEC-02 media checks and SEC-03 tenant checks are unchanged.
+
+## Evidence
+
+Authenticated browser tests in `tests/e2e/ideas-image-removal.spec.ts` and the mobile Bangla dark case in `tests/e2e/ideas-mobile.spec.ts` click the existing Remove image control. They check the save response, both SQL columns, reload, and the reopened editor. The workspace case changes category and search so the tile is absent, then still removes it, and checks the gallery row and a successful authenticated read of the stored bytes. Cancel leaves `eid-gold`. A forced HTTP 500 shows "Could not save idea." and leaves the starter id. Starter and workspace replace each other. Opening those ideas in sequence shows only the current label. Promote after removal does not show the composer upload preview, and the caption-only draft stores null media. Title, body, status, and tags stay on the cleared starter idea.
+
+`tests/unit/idea-gallery-selection.test.ts` checks that a cached preview for a different id is ignored.
+
+## Verification
+
+Two independently initialized cycles after the helper import fix. Each used `pnpm install --frozen-lockfile`, then setup, unit, integration, uncached typecheck, fresh production build, e2e, visual, defects, security, and teardown. Injected env 0. Visual references were not regenerated.
+
+| Check | Cycle 1 | Cycle 2 |
+| --- | --- | --- |
+| Unit | 42 passed, 1 skipped | 42 passed, 1 skipped |
+| Integration | 9 | 9 |
+| Typecheck | 0 | 0 |
+| Web build | `zLpytOiIHp6ld6-G1o53g` | `agc0ktvs5uiM0uBI60Unm` |
+| Functional e2e | 43 passed | 43 passed |
+| Visual | 45 passed | 45 passed |
+| Defects | 7 passed, 1 failed (R23) | 7 passed, 1 failed (R23) |
+| Security | 5 passed | 5 passed |
+| Teardown | 0 | 0 |
+
+Ordinary passing executions: 42 + 9 + 43 + 45 = 139. The new image-removal tests are inside that e2e count, including the mobile Bangla dark removal. Desktop English light is the default for the desktop project. R16 and R21 stayed in the 5 passing security tests. R22 stayed in the passing defect tests. The Windows file-symlink case stayed an explicit skip. An earlier pair is not evidence: the unit file imported a module whose `@/` alias the unit runner does not resolve, and the second e2e of that pair failed the existing member authorization request with HTML while source was still changing.
+
+## Separate Instagram gap
+
+Pull request #10 left full-edit validation short of create. `POST /api/posts` rejects an Instagram account when `mediaPath` is absent. Full-edit `PATCH /api/posts/[id]` parses media and does not apply that Instagram check. FIX-02 does not change it. It has to be remediated before production Instagram publishing.
+
+## Limitations
+
+No schema change. No gallery storage redesign. R23 remains. SEC-01A, SEC-01B, SEC-04, SEC-05, and SEC-06 are not started. Creative Studio is not started. No live provider calls. This package is not production, deployment, design, or product acceptance.
+
+## Rollback
+
+Restore `idea-gallery-picker.tsx` and remove `idea-gallery-preview.ts`, `tests/unit/idea-gallery-selection.test.ts`, `tests/e2e/ideas-image-removal.spec.ts`, and the mobile removal test from `3a57723`. No migration to reverse.

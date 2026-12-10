@@ -55,7 +55,7 @@ Check an item only when `docs/ACCEPTANCE.md` is satisfied. M0A does not check pr
 - [ ] SEC-01A proposed only. Better Auth compatibility and security. Production release gate. Not started. Advisories not patched.
 - [ ] SEC-01B proposed only. Vitest and Tinypool. Not started. Advisories not patched.
 - [x] SEC-02 accepted at `8ba2f70` as media containment and actual image validation, with the bounded limitations in `docs/SEC-02-MEDIA-SECURITY.md`. Not production security, deployment, product, Figma, or SEC-06 acceptance. R16 remediated. R21, three R22 failures, and R23 remain.
-- [ ] SEC-03 next proposed package, not started. Tenant relationship integrity and R21.
+- [x] SEC-03 local tenant-integrity submission. Not owner-accepted. Not pushed. See `docs/SEC-03-TENANT-INTEGRITY.md`.
 - [ ] Screenshots of Ideas and Create Post
 - [ ] Owner acceptance
 

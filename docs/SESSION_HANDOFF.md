@@ -1,12 +1,12 @@
 # Session handoff
 
-**Project status:** CS-01 is accepted and merged as testing infrastructure and characterization through GitHub pull request #6 at `e505cb8`. That is not production, security, accessibility, visual design, or Figma acceptance. SEC-01 is accepted at `b416cdd` as partial dependency remediation only. That is not complete dependency security, production security, deployment, visual design, or product acceptance. R21 remains open.  
+**Project status:** CS-01 is accepted and merged as testing infrastructure and characterization through GitHub pull request #6 at `e505cb8`. That is not production, security, accessibility, visual design, or Figma acceptance. SEC-01 is accepted at `b416cdd` as partial dependency remediation only. That is not complete dependency security, production security, deployment, visual design, or product acceptance. SEC-02 is accepted at `8ba2f70` as media containment and actual image validation only, with the limitations in `docs/SEC-02-MEDIA-SECURITY.md`. That is not production security certification, deployment, product, Figma, or SEC-06 acceptance. R16 is remediated. R21, three R22 failures, and R23 remain open. Dependency audit remains 14 unique advisories and 17 module records, not patched.  
 **Governance status:** M0B closure remains in force for implementation outside an authorized package  
-**Active implementation work package:** none. SEC-01 acceptance is recorded in `docs/SEC-01-DEPENDENCY-SECURITY.md`.  
-**Approved next component:** SEC-02 is proposed only and is not started. Scope remains media containment and actual image-content validation. SEC-01A and SEC-01B stay proposed. SEC-01A is a production release gate. Do not start SEC-01A, SEC-01B, SEC-02, SEC-03, FIX-01, FIX-02, or CS-02 until the owner authorizes one package.  
-**Browser suites:** run `pnpm test:build` before `next start`. Known nonzero defect and security exits do not skip teardown.  
-**Verified remote baseline:** `e505cb87bd64ea6eb77de93a6f2fb4c90f5b9043` (`origin/main` at acceptance). Local `main` remains `b860ec05a8bf3d1517b7bc12eb2d15e4fca344c4` and was not reset.  
-**Branch:** `fix/sec-01-dependency-security`. Accepted closure `b416cdd`. Local `main` is not pushed.  
+**Active implementation work package:** none. SEC-02 acceptance is documentation only.  
+**Approved next component:** SEC-03 is proposed and not started (tenant relationship integrity and R21). SEC-01A and SEC-01B stay proposed. SEC-01A remains a production release gate. Do not start SEC-01A, SEC-01B, SEC-03, SEC-06, FIX-01, FIX-02, or CS-02.  
+**Browser suites:** `pnpm test:build` deletes `apps/web/.next`, builds `@socialbd/db` and `@socialbd/worker` through Turbo, then runs an uncached Next.js production build under the sanitized preload. `next start` uses that output. Known nonzero defect and security exits do not skip teardown.  
+**Verified remote baseline:** `de1b0b503a7b722b685becef0fcfb8ccae9b562b` (`origin/main`). Local `main` remains `b860ec05a8bf3d1517b7bc12eb2d15e4fca344c4` and was not reset.  
+**Branch:** `fix/sec-02-media-security` from `de1b0b5`. Acceptance documentation follows `8ba2f70`. Local `main` is not the push target.  
 **Report:** `docs/CS-01-ACCEPTANCE.md`  
 **Known risks:** preserved in `docs/M0A_BACKLOG.md` and `docs/RISK_REGISTER.md`  
 **Creative Studio record:** `docs/creative-studio/CS-00.md` and `docs/creative-studio/ADDENDUM.md` (provisional: Nano Banana 2.1 for images, Omni 1.2 Flash for generative video, existing OpenAI chat unchanged)  

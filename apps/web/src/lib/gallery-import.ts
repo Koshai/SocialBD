@@ -15,7 +15,15 @@ export async function importGalleryImageForOrganization(
     throw new Error("Gallery image not found.");
   }
 
-  const absolutePath = path.join(process.cwd(), "public", image.src.replace(/^\//, ""));
+  if (!image.src.startsWith("/gallery/") || image.src.includes("..") || image.src.includes("\\")) {
+    throw new Error("Gallery image not found.");
+  }
+  const publicGallery = path.resolve(process.cwd(), "public", "gallery");
+  const absolutePath = path.resolve(process.cwd(), "public", image.src.slice(1));
+  const relative = path.relative(publicGallery, absolutePath);
+  if (!relative || relative.startsWith("..") || path.isAbsolute(relative)) {
+    throw new Error("Gallery image not found.");
+  }
   const source = await readFile(absolutePath);
   const png = await sharp(source).resize(1080, 1080, { fit: "cover" }).png().toBuffer();
 

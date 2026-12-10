@@ -2,9 +2,11 @@ import {
   getMediaMaxBytes,
   isAllowedImageMimeType,
   saveOrganizationMedia,
+  withImageAdmission,
 } from "@socialbd/db";
 import { NextResponse } from "next/server";
 
+import { readBoundedFormData } from "@/lib/bounded-form";
 import { requireActiveOrganization } from "@/lib/dashboard-session";
 
 export async function POST(request: Request) {
@@ -12,9 +14,11 @@ export async function POST(request: Request) {
 
   let formData: FormData;
   try {
-    formData = await request.formData();
-  } catch {
-    return NextResponse.json({ error: "Invalid upload." }, { status: 400 });
+    formData = await withImageAdmission(() => readBoundedFormData(request, ["file"]));
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Invalid upload.";
+    const status = message === "Upload is too large." ? 413 : message === "Image processing is busy." ? 429 : 400;
+    return NextResponse.json({ error: message }, { status });
   }
 
   const file = formData.get("file");

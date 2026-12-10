@@ -2,19 +2,35 @@ import {
   assertMediaBelongsToOrganization,
   isAllowedImageMimeType,
   readOrganizationMedia,
+  userBelongsToOrganization,
 } from "@socialbd/db";
+import { headers } from "next/headers";
 import { NextResponse } from "next/server";
 
-import { requireActiveOrganization } from "@/lib/dashboard-session";
+import { auth } from "@/lib/auth";
 
 type RouteContext = {
   params: Promise<{ path: string[] }>;
 };
 
 export async function GET(_request: Request, context: RouteContext) {
-  const { organizationId } = await requireActiveOrganization();
+  const session = await auth.api.getSession({ headers: await headers() });
+  const organizationId = session?.session.activeOrganizationId;
+  if (!session || !organizationId || !(await userBelongsToOrganization(session.user.id, organizationId))) {
+    return NextResponse.json({ error: "Not found." }, { status: 404 });
+  }
   const { path: segments } = await context.params;
-  const relativePath = segments.map(decodeURIComponent).join("/");
+  let relativePath: string;
+  try {
+    relativePath = segments.map((segment) => {
+      if (segment.includes("%")) {
+        throw new Error("Invalid media path.");
+      }
+      return decodeURIComponent(segment);
+    }).join("/");
+  } catch {
+    return NextResponse.json({ error: "Not found." }, { status: 404 });
+  }
 
   try {
     assertMediaBelongsToOrganization(relativePath, organizationId);
@@ -32,16 +48,19 @@ export async function GET(_request: Request, context: RouteContext) {
           ? "image/gif"
           : ext === "webp"
             ? "image/webp"
-            : "image/jpeg";
+            : ext === "jpg" || ext === "jpeg"
+              ? "image/jpeg"
+              : null;
 
-    if (!isAllowedImageMimeType(mimeType)) {
+    if (!mimeType || !isAllowedImageMimeType(mimeType)) {
       return NextResponse.json({ error: "Not found." }, { status: 404 });
     }
 
     return new NextResponse(buffer, {
       headers: {
         "Content-Type": mimeType,
-        "Cache-Control": "private, max-age=3600",
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
       },
     });
   } catch {

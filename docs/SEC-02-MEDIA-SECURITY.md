@@ -1,6 +1,6 @@
 # SEC-02 media containment and image validation
 
-Submitted local remediation. Not owner-accepted. Not pushed.
+Accepted as media containment and actual image validation, with the bounded limitations below. This is not production security certification, deployment acceptance, product acceptance, Figma acceptance, or SEC-06 acceptance. Verified checkpoint: `8ba2f70f24e0e75007d65316a0823f9f539c8075`.
 
 Starting commit: `de1b0b503a7b722b685becef0fcfb8ccae9b562b` (`origin/main` after pull request #7). Branch: `fix/sec-02-media-security`. Local `main` was not reset.
 
@@ -63,6 +63,28 @@ Gallery deletion requires a PostgreSQL class 22 or 23 error, which aborts the st
 Anonymous browser checks use `browser.newContext({ storageState: { cookies: [], origins: [] } })` for both direct HTTP retrieval and page navigation. The cookie jar is empty, the navigation request sends no cookie, and both responses are 404. The private response is `Cache-Control: private, no-store`. The earlier image bytes came from `browser.newContext()` with no storage state while the desktop project was signed in as the owner. That bare context was not re-measured after the assertion changed, so this pass does not separate inherited project storage from a shared browser cache. A cookie-less `fetch` is not the regression. File symlink creation remains EPERM on this host and is skipped, not passed. Linux was not run. SEC-06, R21, R22, and R23 remain open. This correction is not owner-accepted.
 
 Two lifecycles after the fresh-web-build change, both on 2026-12-09, each deleting `.next` first: setup 0, unit 40 passed and 1 skipped, integration 9, typecheck 0 uncached, build 0 with `injected env (0)` and distinct `WEB_BUILD_ID` values `M37Nij_cwtpJANvNnpWUE` and `FQ4sftWFqmdrqpo44KgFL`, e2e 36, visual 45, defects 4 failed and 4 passed, security 3 passed and 1 failed, teardown 0. The anonymous browser assertions passed on those builds. A cumulative-pixel image above 80 million pixels was not executed. Frozen install was the existing lockfile; this pass did not run a separate install.
+
+## Owner acceptance
+
+Accepted at `8ba2f70f24e0e75007d65316a0823f9f539c8075`. Parent of the documentation commit is that checkpoint. History kept: `680d594`, `3f93f71`, `7747bfe`, `8ba2f70`. R16 is remediated. R21, the three R22 caption-only failures, and R23 stay unresolved. The dependency audit remains 14 unique advisories and 17 advisory-module records. Those vulnerabilities are not described as patched.
+
+Independent verification recorded: frozen-lockfile installation successful; 40 unit, component, and visual-utility tests passed; one Windows file-symlink test skipped; 9 integration tests passed; 36 functional E2E tests passed; 45 dedicated visual tests passed; 130 ordinary passing executions; security 3 passed and 1 failed; known defects 4 passed and 4 failed; uncached typecheck successful; fresh Next.js 16.4.5 production compilation successful; independent `WEB_BUILD_ID` `GG1lUaZa7Ifwk2sMsFQYX`; injected environment count 0; disposable resource cleanup successful.
+
+Bounded limitations, not converted into passes:
+
+- Agent C executed Linux filesystem and animation probes at `3f93f71`. The filesystem implementation is unchanged at `8ba2f70`, so that Linux evidence remains applicable.
+- The Windows file-symlink test remains an explicit skip.
+- Untrusted processes must not have write access to the media storage root.
+- Portable filesystem operations do not eliminate a malicious concurrent directory replacement.
+- Open-handle `fstat` does not repeat the link-count check.
+- Explicit empty-context anonymous retrieval returned 404 on the fresh production build. The earlier bare `browser.newContext()` anomaly was not conclusively explained.
+- Per-frame decoding was demonstrated, including rejection of a damaged later GIF frame. The cumulative pixel check runs before full-frame decoding. Its dedicated boundary fixture is still missing. The decoder keeps `failOn: "error"`.
+- Gallery uncertain-outcome handling was verified by code inspection and unit tests, not by live database fault injection.
+- Process-local admission allows two active operations, four waiters, and a two-second wait. A future caller must not use parallel nested work to bypass admission through an inherited `AsyncLocalStorage` context. Aggregate production capacity is unverified.
+- Complete signed-media authorization remains SEC-06.
+- No approved Figma visual references were established.
+
+SEC-01A and SEC-01B remain proposed and unstarted. SEC-03 is the next proposed package, tenant relationship integrity and R21, and is not started. FIX-01, FIX-02, CS-02, SEC-06, AI Image Studio, and AI Video Studio are outside this acceptance. No further implementation is authorized.
 
 ## Rollback
 

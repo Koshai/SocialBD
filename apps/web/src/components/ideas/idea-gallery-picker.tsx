@@ -11,6 +11,7 @@ import {
   type IdeaGalleryCategory,
   type IdeaGalleryImage,
 } from "@/lib/idea-gallery";
+import { resolveSelectedWorkspacePreview } from "@/lib/idea-gallery-preview";
 import {
   emptyGallerySelection,
   gallerySelectionLabel,
@@ -48,11 +49,17 @@ export function IdeaGalleryPicker({ selected, onSelect, disabled }: IdeaGalleryP
     null,
   );
   const [error, setError] = useState<string | null>(null);
+  const workspaceIdRef = useRef(selected.workspaceId);
+  workspaceIdRef.current = selected.workspaceId;
 
   const starterImages = getGalleryImagesByCategory(category);
   const selectedStarter = getGalleryImageById(selected.starterId);
   const selectedWorkspaceFromList = workspaceImages.find((image) => image.id === selected.workspaceId);
-  const selectedWorkspace = selectedWorkspaceFromList ?? selectedWorkspaceMeta;
+  const selectedWorkspace = resolveSelectedWorkspacePreview(
+    selected.workspaceId,
+    selectedWorkspaceFromList,
+    selectedWorkspaceMeta,
+  );
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedSearch(searchQuery.trim()), 300);
@@ -85,6 +92,35 @@ export function IdeaGalleryPicker({ selected, onSelect, disabled }: IdeaGalleryP
       void fetchWorkspaceImages();
     }
   }, [tab, fetchWorkspaceImages]);
+
+  useEffect(() => {
+    const workspaceId = selected.workspaceId;
+    if (!workspaceId) {
+      setSelectedWorkspaceMeta(null);
+      return;
+    }
+    if (workspaceImages.some((image) => image.id === workspaceId)) return;
+    if (selectedWorkspaceMeta?.id === workspaceId) return;
+
+    let cancelled = false;
+    void (async () => {
+      const response = await fetch("/api/gallery?category=all", { cache: "no-store" });
+      const json = await response.json().catch(() => null);
+      const stillCurrent = () => !cancelled && workspaceIdRef.current === workspaceId;
+      if (!stillCurrent() || !response.ok || !json || !Array.isArray(json.images)) return;
+      const image = (json.images as WorkspaceGalleryImageJson[]).find((item) => item.id === workspaceId);
+      if (!image || !stillCurrent()) return;
+      setSelectedWorkspaceMeta({
+        id: image.id,
+        name: image.name,
+        previewUrl: image.previewUrl,
+      });
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selected.workspaceId, workspaceImages, selectedWorkspaceMeta]);
 
   function selectStarter(image: IdeaGalleryImage | null) {
     setSelectedWorkspaceMeta(null);
@@ -174,6 +210,7 @@ export function IdeaGalleryPicker({ selected, onSelect, disabled }: IdeaGalleryP
     await fetchWorkspaceImages();
   }
 
+  const hasAssociation = Boolean(selected.starterId || selected.workspaceId);
   const selectedLabel = gallerySelectionLabel(
     selected,
     t,
@@ -393,12 +430,14 @@ export function IdeaGalleryPicker({ selected, onSelect, disabled }: IdeaGalleryP
         </p>
       ) : null}
 
-      {selectedPreview && selectedLabel ? (
+      {hasAssociation ? (
         <div className="flex flex-wrap items-center gap-3 rounded-lg border border-primary/20 bg-primary/5 px-3 py-2 text-sm">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={selectedPreview} alt="" className="size-12 rounded-md object-cover" />
+          {selectedPreview ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={selectedPreview} alt="" className="size-12 rounded-md object-cover" />
+          ) : null}
           <span className="min-w-0 flex-1 font-medium">
-            {t("ideas.gallerySelected", { name: selectedLabel })}
+            {t("ideas.gallerySelected", { name: selectedLabel || t("ideas.galleryLoadFailed") })}
           </span>
           <Button
             type="button"

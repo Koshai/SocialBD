@@ -90,16 +90,25 @@ async function ingestEvent(input: {
   skipWithoutMention?: boolean;
   messageTags?: FeedChangeValue["message_tags"];
 }) {
-  const matched = await getEnabledAgentForMetaPageOrIg(input.pageOrIgId, input.eventType);
-  if (!matched) {
+  const resolved = await getEnabledAgentForMetaPageOrIg(
+    input.pageOrIgId,
+    input.eventType,
+    input.platform === "instagram" ? "instagram" : "facebook_page",
+  );
+  if (resolved.status === "ambiguous") {
     console.info(
-      `[meta/webhook] No enabled agent for ${input.platform} id=${input.pageOrIgId} ` +
-        `event=${input.eventType} (deploy/enable agent on that channel, or reconnect Meta).`,
+      `[meta/webhook] Rejected ${input.platform} ${input.eventType}: ambiguous_enabled_agents`,
+    );
+    return;
+  }
+  if (resolved.status !== "matched") {
+    console.info(
+      `[meta/webhook] Rejected ${input.platform} ${input.eventType}: no_enabled_agent`,
     );
     return;
   }
 
-  const { agent, account } = matched;
+  const { agent, account } = resolved.match;
 
   if (input.eventType === "messenger" && !agent.replyMessenger) {
     console.info(

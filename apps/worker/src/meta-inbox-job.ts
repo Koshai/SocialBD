@@ -1,5 +1,6 @@
 import {
   assertMediaBelongsToOrganization,
+  assessInboxRoute,
   getInboxEventById,
   getReplyAgentForAccount,
   getReplyAgentWithAccountById,
@@ -74,30 +75,29 @@ export async function processMetaInboxJob(eventId: string) {
   let matched =
     event.replyAgentId != null ? await getReplyAgentWithAccountById(event.replyAgentId) : null;
 
-  if (!matched && event.connectedAccountId) {
+  if (!matched && event.replyAgentId == null && event.connectedAccountId) {
     const agent = await getReplyAgentForAccount(event.organizationId, event.connectedAccountId);
-    if (agent) {
+    if (agent && agent.organizationId === event.organizationId) {
       matched = await getReplyAgentWithAccountById(agent.id);
     }
   }
 
-  if (!matched || !matched.agent.enabled) {
+  const decision = assessInboxRoute({
+    event,
+    agent: matched?.agent ?? null,
+    account: matched?.account ?? null,
+  });
+  if (!decision.ok) {
     await updateInboxEventStatus(eventId, {
       status: "skipped",
-      error: "No enabled agent for this event.",
+      error: decision.reason,
     });
+    console.info(`[worker] Skipped inbox event ${eventId}: ${decision.reason}`);
     return;
   }
 
-  const { agent, account } = matched;
-  const incoming = event.incomingText?.trim();
-  if (!incoming) {
-    await updateInboxEventStatus(eventId, {
-      status: "skipped",
-      error: "Empty incoming text.",
-    });
-    return;
-  }
+  const { agent, account } = matched!;
+  const incoming = event.incomingText!.trim();
 
   await updateInboxEventStatus(eventId, { status: "processing" });
 

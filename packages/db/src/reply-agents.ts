@@ -84,17 +84,29 @@ type AgentMatch = { agent: ReplyAgentRow; account: typeof connectedAccount.$infe
  * Prefer an agent that actually handles this event type, then the most recently updated one,
  * so Messenger and comment events for one Page resolve to the same workspace deterministically.
  */
-function pickAgentForEvent(rows: AgentMatch[], eventKind?: MetaInboxEventKind) {
-  if (rows.length === 0) return null;
-  if (!eventKind) return rows[0];
-  const handles = (row: AgentMatch) =>
-    eventKind === "messenger" ? row.agent.replyMessenger : row.agent.replyComments;
-  return rows.find(handles) ?? rows[0];
+export type AgentRouteResult =
+  | { status: "matched"; match: AgentMatch }
+  | { status: "none" }
+  | { status: "ambiguous" };
+
+function handlesEvent(row: AgentMatch, eventKind?: MetaInboxEventKind) {
+  if (!eventKind) return true;
+  return eventKind === "messenger" ? row.agent.replyMessenger : row.agent.replyComments;
+}
+
+function pickAgentForEvent(rows: AgentMatch[], eventKind?: MetaInboxEventKind): AgentRouteResult {
+  const handling = rows.filter((row) => handlesEvent(row, eventKind));
+  if (handling.length === 0) return { status: "none" };
+  if (handling.length > 1) return { status: "ambiguous" };
+  const match = handling[0];
+  if (!match) return { status: "none" };
+  return { status: "matched", match };
 }
 
 export async function getEnabledAgentByProviderAccountId(
   providerAccountId: string,
   eventKind?: MetaInboxEventKind,
+  platform?: string,
 ) {
   const rows = await db
     .select({
@@ -102,12 +114,19 @@ export async function getEnabledAgentByProviderAccountId(
       account: connectedAccount,
     })
     .from(replyAgent)
-    .innerJoin(connectedAccount, eq(replyAgent.connectedAccountId, connectedAccount.id))
+    .innerJoin(
+      connectedAccount,
+      and(
+        eq(replyAgent.connectedAccountId, connectedAccount.id),
+        eq(replyAgent.organizationId, connectedAccount.organizationId),
+      ),
+    )
     .where(
       and(
         eq(connectedAccount.providerAccountId, providerAccountId),
         eq(connectedAccount.status, "active"),
         eq(replyAgent.enabled, true),
+        platform ? eq(connectedAccount.platform, platform) : undefined,
       ),
     )
     .orderBy(desc(replyAgent.updatedAt));
@@ -182,18 +201,25 @@ export async function resolveMessengerSendPageId(input: {
 export async function getEnabledAgentForMetaPageOrIg(
   pageOrIgId: string,
   eventKind?: MetaInboxEventKind,
+  platform?: "facebook_page" | "instagram",
 ) {
-  const direct = await getEnabledAgentByProviderAccountId(pageOrIgId, eventKind);
-  if (direct) return direct;
+  const direct = await getEnabledAgentByProviderAccountId(pageOrIgId, eventKind, platform);
+  if (direct.status !== "none") return direct;
+  if (platform !== "instagram") return { status: "none" as const };
 
-  // Legacy `page:{pageId}` and current `handle|page:{pageId}` encodings.
   const byLinkedUsername = await db
     .select({
       agent: replyAgent,
       account: connectedAccount,
     })
     .from(replyAgent)
-    .innerJoin(connectedAccount, eq(replyAgent.connectedAccountId, connectedAccount.id))
+    .innerJoin(
+      connectedAccount,
+      and(
+        eq(replyAgent.connectedAccountId, connectedAccount.id),
+        eq(replyAgent.organizationId, connectedAccount.organizationId),
+      ),
+    )
     .where(
       and(
         eq(connectedAccount.platform, "instagram"),
@@ -207,78 +233,7 @@ export async function getEnabledAgentForMetaPageOrIg(
     )
     .orderBy(desc(replyAgent.updatedAt));
 
-  const linkedMatch = pickAgentForEvent(byLinkedUsername, eventKind);
-  if (linkedMatch) return linkedMatch;
-
-  const [pageAccount] = await db
-    .select()
-    .from(connectedAccount)
-    .where(
-      and(
-        eq(connectedAccount.platform, "facebook_page"),
-        eq(connectedAccount.providerAccountId, pageOrIgId),
-        eq(connectedAccount.status, "active"),
-      ),
-    )
-    .limit(1);
-
-  if (!pageAccount) return null;
-
-  const [igViaToken] = await db
-    .select({
-      agent: replyAgent,
-      account: connectedAccount,
-    })
-    .from(replyAgent)
-    .innerJoin(connectedAccount, eq(replyAgent.connectedAccountId, connectedAccount.id))
-    .where(
-      and(
-        eq(connectedAccount.organizationId, pageAccount.organizationId),
-        eq(connectedAccount.platform, "instagram"),
-        eq(connectedAccount.accessToken, pageAccount.accessToken),
-        eq(connectedAccount.status, "active"),
-        eq(replyAgent.enabled, true),
-      ),
-    )
-    .limit(1);
-
-  if (igViaToken) return igViaToken;
-
-  // Reverse: IG webhook id → fall back to Page agent sharing the same token.
-  const [igAccount] = await db
-    .select()
-    .from(connectedAccount)
-    .where(
-      and(
-        eq(connectedAccount.platform, "instagram"),
-        eq(connectedAccount.providerAccountId, pageOrIgId),
-        eq(connectedAccount.status, "active"),
-      ),
-    )
-    .limit(1);
-
-  if (igAccount) {
-    const [pageViaToken] = await db
-      .select({
-        agent: replyAgent,
-        account: connectedAccount,
-      })
-      .from(replyAgent)
-      .innerJoin(connectedAccount, eq(replyAgent.connectedAccountId, connectedAccount.id))
-      .where(
-        and(
-          eq(connectedAccount.organizationId, igAccount.organizationId),
-          eq(connectedAccount.platform, "facebook_page"),
-          eq(connectedAccount.accessToken, igAccount.accessToken),
-          eq(connectedAccount.status, "active"),
-          eq(replyAgent.enabled, true),
-        ),
-      )
-      .limit(1);
-    if (pageViaToken) return pageViaToken;
-  }
-
-  return null;
+  return pickAgentForEvent(byLinkedUsername, eventKind);
 }
 
 /**
@@ -301,7 +256,7 @@ export async function findLiveAgentConflict(input: {
     .limit(1);
   if (!account) return null;
 
-  const [conflict] = await db
+  const conflicts = await db
     .select({
       agentId: replyAgent.id,
       organizationId: replyAgent.organizationId,
@@ -316,10 +271,11 @@ export async function findLiveAgentConflict(input: {
         eq(connectedAccount.providerAccountId, account.providerAccountId),
         eq(connectedAccount.status, "active"),
         eq(replyAgent.enabled, true),
-        ne(replyAgent.organizationId, input.organizationId),
+        ne(connectedAccount.id, input.connectedAccountId),
       ),
     )
-    .limit(1);
+    .for("update");
+  const conflict = conflicts[0];
   if (!conflict) return null;
 
   const [membership] = await db
@@ -474,6 +430,78 @@ export async function createInboxEvent(input: {
     }
     throw error;
   }
+}
+
+export type InboxRouteReason =
+  | "agent_account_org_mismatch"
+  | "event_org_mismatch"
+  | "agent_disabled"
+  | "account_inactive"
+  | "platform_mismatch"
+  | "provider_identity_mismatch"
+  | "event_flag_disabled"
+  | "empty_incoming_text"
+  | "missing_agent";
+
+export function assessInboxRoute(input: {
+  event: {
+    organizationId: string;
+    connectedAccountId: string | null;
+    platform: string;
+    eventType: string;
+    pageId: string | null;
+    incomingText: string | null;
+  };
+  agent: {
+    organizationId: string;
+    connectedAccountId: string;
+    enabled: boolean;
+    replyMessenger: boolean;
+    replyComments: boolean;
+  } | null;
+  account: {
+    id: string;
+    organizationId: string;
+    platform: string;
+    providerAccountId: string;
+    status: string;
+    username: string | null;
+  } | null;
+}): { ok: true } | { ok: false; reason: InboxRouteReason } {
+  const { event, agent, account } = input;
+  if (!agent || !account) return { ok: false, reason: "missing_agent" };
+  if (agent.organizationId !== account.organizationId || agent.connectedAccountId !== account.id) {
+    return { ok: false, reason: "agent_account_org_mismatch" };
+  }
+  if (
+    event.organizationId !== agent.organizationId ||
+    event.connectedAccountId !== account.id
+  ) {
+    return { ok: false, reason: "event_org_mismatch" };
+  }
+  if (!agent.enabled) return { ok: false, reason: "agent_disabled" };
+  if (account.status !== "active") return { ok: false, reason: "account_inactive" };
+  if (event.platform === "instagram") {
+    if (account.platform !== "instagram") return { ok: false, reason: "platform_mismatch" };
+    const linkedPage = parseLinkedPageIdFromIgUsername(account.username);
+    const identityOk =
+      account.providerAccountId === event.pageId || (linkedPage != null && linkedPage === event.pageId);
+    if (!identityOk) return { ok: false, reason: "provider_identity_mismatch" };
+  } else if (event.platform === "facebook_page") {
+    if (account.platform !== "facebook_page" || account.providerAccountId !== event.pageId) {
+      return { ok: false, reason: "provider_identity_mismatch" };
+    }
+  } else {
+    return { ok: false, reason: "platform_mismatch" };
+  }
+  if (event.eventType === "messenger" && !agent.replyMessenger) {
+    return { ok: false, reason: "event_flag_disabled" };
+  }
+  if ((event.eventType === "comment" || event.eventType === "mention") && !agent.replyComments) {
+    return { ok: false, reason: "event_flag_disabled" };
+  }
+  if (!event.incomingText?.trim()) return { ok: false, reason: "empty_incoming_text" };
+  return { ok: true };
 }
 
 export async function getInboxEventById(id: string) {

@@ -178,6 +178,12 @@ test("owner and admin can manage agents; a member cannot", async ({ browser }) =
     expect(box).not.toBeNull();
     expect(box!.height).toBeGreaterThan(20);
     await member.context.close();
+
+    const ownerDelete = await openAgents(browser, "tests/.auth/owner-a.json", orgA.id, ownerA.id, "owner");
+    ownerDelete.page.once("dialog", (dialog) => dialog.accept());
+    await ownerDelete.page.locator("li").filter({ hasText: "Owner agent edited" }).getByRole("button", { name: "Delete" }).click();
+    await expect.poll(async () => agentRow(ownerAccount)).toBeUndefined();
+    await ownerDelete.context.close();
   } finally {
     await db.query("update member set role = 'member' where id = 'cs01-member-member-a'");
     await db.query("delete from reply_agent where connected_account_id = any($1::text[])", [[ownerAccount, adminAccount]]);

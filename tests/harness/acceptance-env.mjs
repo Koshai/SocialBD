@@ -9,10 +9,13 @@ export const SYNTHETIC_OPENAI_KEY = "cs01-synthetic-openai-key";
 
 const mediaRoot = path.resolve("storage/queueora-cs01-media");
 
+export const AGENTS_ACCEPTANCE_DIST = ".next-agents";
+
 export function agentsAcceptanceEnv() {
   return {
     ...acceptanceEnv(),
     NEXT_PUBLIC_AGENTS_ENABLED: "true",
+    QUEUEORA_ACCEPTANCE_WEB_DIST: AGENTS_ACCEPTANCE_DIST,
   };
 }
 
@@ -20,7 +23,10 @@ export function assertAgentsAcceptanceEnv(env) {
   if (env.NEXT_PUBLIC_AGENTS_ENABLED !== "true") {
     throw new Error("Live Agent browser acceptance requires NEXT_PUBLIC_AGENTS_ENABLED=true.");
   }
-  const { NEXT_PUBLIC_AGENTS_ENABLED: _flag, ...ordinary } = env;
+  if (env.QUEUEORA_ACCEPTANCE_WEB_DIST !== AGENTS_ACCEPTANCE_DIST) {
+    throw new Error("Live Agent browser acceptance requires the acceptance web dist selector.");
+  }
+  const { NEXT_PUBLIC_AGENTS_ENABLED: _flag, QUEUEORA_ACCEPTANCE_WEB_DIST: _dist, ...ordinary } = env;
   assertAcceptanceEnv(ordinary);
 }
 
@@ -35,6 +41,8 @@ export function acceptanceEnv() {
     BETTER_AUTH_SECRET: "cs01-local-test-secret-not-a-credential",
     BETTER_AUTH_URL: `http://127.0.0.1:${APP_PORT}`,
     NEXT_PUBLIC_APP_URL: `http://127.0.0.1:${APP_PORT}`,
+    NEXT_PUBLIC_AGENTS_ENABLED: "",
+    QUEUEORA_ACCEPTANCE_WEB_DIST: "",
     ...processKeys(["PATH", "PATHEXT", "SystemRoot", "windir", "ComSpec", "TEMP", "TMP", "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA", "SystemDrive"]),
   };
 }
@@ -110,6 +118,12 @@ export function assertAcceptanceEnv(env) {
   assertMediaPath(env.MEDIA_STORAGE_PATH ?? "");
   if (env.OPENAI_API_KEY !== SYNTHETIC_OPENAI_KEY) {
     throw new Error("OPENAI_API_KEY must be the synthetic acceptance value.");
+  }
+  if (env.NEXT_PUBLIC_AGENTS_ENABLED === "true") {
+    throw new Error("Ordinary acceptance must not enable Live Agents.");
+  }
+  if (env.QUEUEORA_ACCEPTANCE_WEB_DIST === AGENTS_ACCEPTANCE_DIST) {
+    throw new Error("Ordinary acceptance must not select the agents web dist.");
   }
   const leaked = ["RESEND_API_KEY", "META_APP_SECRET", "LINKEDIN_CLIENT_SECRET", "CS01_SENTINEL_SHOULD_NOT_LEAK"];
   for (const key of leaked) {

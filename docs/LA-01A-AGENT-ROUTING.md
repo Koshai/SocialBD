@@ -74,7 +74,7 @@ A later feature-off rerun on this branch, after the separate agents build config
 
 ## LA-01A-R2.1
 
-Permanent browser coverage uses a second acceptance configuration. `agentsAcceptanceEnv()` is the ordinary acceptance environment plus `NEXT_PUBLIC_AGENTS_ENABLED=true`. The ordinary allowlist is unchanged, so production and the shared suite stay feature-off. When that flag is true, Next writes `apps/web/.next-agents`. `pnpm test:build` still deletes only `apps/web/.next`.
+Permanent browser coverage uses a second acceptance configuration. `agentsAcceptanceEnv()` is the ordinary acceptance environment plus `NEXT_PUBLIC_AGENTS_ENABLED=true` and `QUEUEORA_ACCEPTANCE_WEB_DIST=.next-agents`. The ordinary allowlist sets both of those to empty, so a parent shell cannot turn the shared suite on or move its output. `pnpm test:build` still deletes only `apps/web/.next`.
 
 Feature-enabled commands, with `PLAYWRIGHT_BROWSERS_PATH` set to the local Playwright browsers directory:
 
@@ -92,6 +92,14 @@ Feature build `WEB_BUILD_ID` `-o_I34GYvMuYkCQZrhzeH`. Injected env 0. Teardown e
 `pnpm test:agents:e2e` passed 8 Playwright tests: 4 repeated authentication setup tests (already inside the ordinary 45, not counted again) and 4 feature tests. Those 4 cover the feature-enabled screen, owner and admin create/edit/enable/disable/delete, member read-only controls and direct POST/PATCH/DELETE 403 with the saved row unchanged, keyboard focus on Save, sole-member 403, and a second workspace 409 on the same channel. Each role check reads `member.role` and the member count for the active organization id. Display names are not used as role evidence. The Edit control stays available so a member can load the saved prompt; Save, Enable, Disable, and Delete stay disabled.
 
 Seventeen screenshots were written under `test-results/la01a-r2-agents/` and are not committed: `admin-desktop-en-light.png`, plus owner and member, desktop 1280×720 and mobile 390×844, English and Bangla, light and dark. Before each capture the workspace select value and the membership role were checked. The system prompt was scrolled into view and its box sat inside the viewport on those sizes, so the reported last-line clipping is reachable by normal scrolling. No layout change was made. These captures are evidence. They are not visual goldens and are not a pixel-perfect design certification.
+
+## LA-01A-R2.2
+
+The acceptance output directory is `QUEUEORA_ACCEPTANCE_WEB_DIST=.next-agents`. `NEXT_PUBLIC_AGENTS_ENABLED=true` does not select that directory. A normal production build with the feature enabled keeps `.next`. Ordinary acceptance sets the flag and the dist selector to empty. Agents acceptance sets the flag to true and the selector to `.next-agents`. Both values are explicit in the build and server environments.
+
+R2.2 cycle, parent shell started with `NEXT_PUBLIC_AGENTS_ENABLED=true` and `QUEUEORA_ACCEPTANCE_WEB_DIST=.next-agents`: unit/component 48 passed and 1 Windows file-symlink skip, integration 33, typecheck 0, ordinary build `gAAO6WBeDYxk_GkM5shuF` in `apps/web/.next`, E2E 45, visual 45, defects 7 passed and 1 failed (R23), security 5, injected env 0. The same shell then set only the parent flag to false and left the parent dist selector in place. Agents build `oLwxfFM0lz47ELTGsMvit` was written to `apps/web/.next-agents`, and the ordinary build id was still `gAAO6WBeDYxk_GkM5shuF`. Agents Playwright passed 8, including the 4 repeated authentication setup tests. The owner scenario now deletes through the Delete button after the member persisted-state checks, and PostgreSQL no longer has that row. Teardown exit 0. Combined non-duplicated executions: 171 + 4 feature tests = 175.
+
+A separate Next config load with the feature flag true and no acceptance selector resolved `distDir` `.next`. A fresh load with the selector `.next-agents` and the feature flag false resolved `distDir` `.next-agents`. Outbound TCP guards and the disposable database and queue checks remain in the ordinary unit and integration runs.
 
 ## Not proven
 

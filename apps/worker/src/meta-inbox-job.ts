@@ -1,6 +1,7 @@
 import {
   assertMediaBelongsToOrganization,
   assessInboxRoute,
+  channelHasSingleLiveAgent,
   getInboxEventById,
   getReplyAgentForAccount,
   getReplyAgentWithAccountById,
@@ -139,6 +140,36 @@ export async function processMetaInboxJob(eventId: string) {
       postContext,
       postImages,
     });
+
+    const currentEvent = await getInboxEventById(eventId);
+    const currentMatch =
+      currentEvent?.replyAgentId != null
+        ? await getReplyAgentWithAccountById(currentEvent.replyAgentId)
+        : null;
+    const recheck =
+      currentEvent == null
+        ? { ok: false as const }
+        : assessInboxRoute({
+            event: currentEvent,
+            agent: currentMatch?.agent ?? null,
+            account: currentMatch?.account ?? null,
+          });
+    const stillExclusive =
+      recheck.ok &&
+      currentMatch != null &&
+      (await channelHasSingleLiveAgent(
+        currentMatch.account.platform,
+        currentMatch.account.providerAccountId,
+        currentMatch.agent.id,
+      ));
+    if (!stillExclusive) {
+      await updateInboxEventStatus(eventId, {
+        status: "skipped",
+        error: "channel_changed_before_delivery",
+      });
+      console.info(`[worker] Skipped inbox event ${eventId}: channel_changed_before_delivery`);
+      return;
+    }
 
     if (event.eventType === "messenger") {
       if (!event.senderId) {

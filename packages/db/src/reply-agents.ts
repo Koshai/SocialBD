@@ -1,4 +1,4 @@
-import { and, desc, eq, like, ne, or } from "drizzle-orm";
+import { and, desc, eq, like, ne, or, sql } from "drizzle-orm";
 
 import { db } from "./db";
 import { connectedAccount } from "./schema/connected-account";
@@ -95,12 +95,57 @@ function handlesEvent(row: AgentMatch, eventKind?: MetaInboxEventKind) {
 }
 
 function pickAgentForEvent(rows: AgentMatch[], eventKind?: MetaInboxEventKind): AgentRouteResult {
-  const handling = rows.filter((row) => handlesEvent(row, eventKind));
-  if (handling.length === 0) return { status: "none" };
-  if (handling.length > 1) return { status: "ambiguous" };
-  const match = handling[0];
+  if (rows.length > 1) return { status: "ambiguous" };
+  const match = rows[0];
   if (!match) return { status: "none" };
+  if (!handlesEvent(match, eventKind)) return { status: "none" };
   return { status: "matched", match };
+}
+
+export function channelAdvisoryKey(platform: string, providerAccountId: string) {
+  return `${platform}:${providerAccountId}`;
+}
+
+export class LiveAgentConflictError extends Error {
+  constructor() {
+    super("channel_already_live");
+    this.name = "LiveAgentConflictError";
+  }
+}
+
+type ChannelTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+export async function lockChannel(tx: ChannelTx, platform: string, providerAccountId: string) {
+  const key = channelAdvisoryKey(platform, providerAccountId);
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${key}, 0))`);
+}
+
+async function otherLiveAgentIds(
+  tx: ChannelTx,
+  platform: string,
+  providerAccountId: string,
+  connectedAccountId: string,
+) {
+  const rows = await tx
+    .select({ id: replyAgent.id })
+    .from(replyAgent)
+    .innerJoin(
+      connectedAccount,
+      and(
+        eq(replyAgent.connectedAccountId, connectedAccount.id),
+        eq(replyAgent.organizationId, connectedAccount.organizationId),
+      ),
+    )
+    .where(
+      and(
+        eq(connectedAccount.platform, platform),
+        eq(connectedAccount.providerAccountId, providerAccountId),
+        eq(connectedAccount.status, "active"),
+        eq(replyAgent.enabled, true),
+        ne(connectedAccount.id, connectedAccountId),
+      ),
+    );
+  return rows.map((row) => row.id);
 }
 
 export async function getEnabledAgentByProviderAccountId(
@@ -311,13 +356,68 @@ export async function upsertReplyAgent(input: {
   requireMention: boolean;
   enabled: boolean;
 }) {
-  const existing = await getReplyAgentForAccount(input.organizationId, input.connectedAccountId);
-  const now = new Date();
+  return db.transaction(async (tx) => {
+    const [account] = await tx
+      .select()
+      .from(connectedAccount)
+      .where(
+        and(
+          eq(connectedAccount.id, input.connectedAccountId),
+          eq(connectedAccount.organizationId, input.organizationId),
+        ),
+      )
+      .limit(1);
+    if (!account) return undefined;
 
-  if (existing) {
-    const [updated] = await db
-      .update(replyAgent)
-      .set({
+    await lockChannel(tx, account.platform, account.providerAccountId);
+    const [existing] = await tx
+      .select()
+      .from(replyAgent)
+      .where(
+        and(
+          eq(replyAgent.organizationId, input.organizationId),
+          eq(replyAgent.connectedAccountId, input.connectedAccountId),
+        ),
+      )
+      .limit(1);
+    const willBeLive = input.enabled && account.status === "active";
+    if (willBeLive) {
+      const others = await otherLiveAgentIds(
+        tx,
+        account.platform,
+        account.providerAccountId,
+        account.id,
+      );
+      if (others.length > 0) throw new LiveAgentConflictError();
+    }
+
+    const now = new Date();
+    if (existing) {
+      const [updated] = await tx
+        .update(replyAgent)
+        .set({
+          name: input.name,
+          templateId: input.templateId ?? null,
+          systemPrompt: input.systemPrompt,
+          language: input.language,
+          tone: input.tone,
+          replyMessenger: input.replyMessenger,
+          replyComments: input.replyComments,
+          requireMention: input.requireMention,
+          enabled: input.enabled,
+          updatedAt: now,
+        })
+        .where(eq(replyAgent.id, existing.id))
+        .returning();
+      return updated;
+    }
+
+    const [created] = await tx
+      .insert(replyAgent)
+      .values({
+        id: crypto.randomUUID(),
+        organizationId: input.organizationId,
+        connectedAccountId: input.connectedAccountId,
         name: input.name,
         templateId: input.templateId ?? null,
         systemPrompt: input.systemPrompt,
@@ -327,34 +427,12 @@ export async function upsertReplyAgent(input: {
         replyComments: input.replyComments,
         requireMention: input.requireMention,
         enabled: input.enabled,
+        createdAt: now,
         updatedAt: now,
       })
-      .where(eq(replyAgent.id, existing.id))
       .returning();
-    return updated;
-  }
-
-  const [created] = await db
-    .insert(replyAgent)
-    .values({
-      id: crypto.randomUUID(),
-      organizationId: input.organizationId,
-      connectedAccountId: input.connectedAccountId,
-      name: input.name,
-      templateId: input.templateId ?? null,
-      systemPrompt: input.systemPrompt,
-      language: input.language,
-      tone: input.tone,
-      replyMessenger: input.replyMessenger,
-      replyComments: input.replyComments,
-      requireMention: input.requireMention,
-      enabled: input.enabled,
-      createdAt: now,
-      updatedAt: now,
-    })
-    .returning();
-
-  return created;
+    return created;
+  });
 }
 
 export async function getReplyAgentById(organizationId: string, agentId: string) {
@@ -371,12 +449,109 @@ export async function setReplyAgentEnabled(
   agentId: string,
   enabled: boolean,
 ) {
-  const [row] = await db
+  return db.transaction(async (tx) => {
+    const [existing] = await tx
+      .select()
+      .from(replyAgent)
+      .where(and(eq(replyAgent.id, agentId), eq(replyAgent.organizationId, organizationId)))
+      .limit(1);
+    if (!existing) return null;
+
+    const [account] = await tx
+      .select()
+      .from(connectedAccount)
+      .where(eq(connectedAccount.id, existing.connectedAccountId))
+      .limit(1);
+    if (!account || account.organizationId !== organizationId) return null;
+
+    await lockChannel(tx, account.platform, account.providerAccountId);
+    if (enabled && account.status === "active") {
+      const others = await otherLiveAgentIds(
+        tx,
+        account.platform,
+        account.providerAccountId,
+        account.id,
+      );
+      if (others.length > 0) throw new LiveAgentConflictError();
+    }
+
+    const [row] = await tx
+      .update(replyAgent)
+      .set({ enabled, updatedAt: new Date() })
+      .where(eq(replyAgent.id, existing.id))
+      .returning();
+    return row ?? null;
+  });
+}
+
+export async function disableOwnLiveAgentIfTaken(
+  tx: ChannelTx,
+  input: { organizationId: string; connectedAccountId: string; platform: string; providerAccountId: string },
+) {
+  const [agent] = await tx
+    .select()
+    .from(replyAgent)
+    .where(
+      and(
+        eq(replyAgent.organizationId, input.organizationId),
+        eq(replyAgent.connectedAccountId, input.connectedAccountId),
+      ),
+    )
+    .limit(1);
+  if (!agent?.enabled) return { repliesDisabled: false };
+  const others = await otherLiveAgentIds(
+    tx,
+    input.platform,
+    input.providerAccountId,
+    input.connectedAccountId,
+  );
+  if (others.length === 0) return { repliesDisabled: false };
+  await tx
     .update(replyAgent)
-    .set({ enabled, updatedAt: new Date() })
-    .where(and(eq(replyAgent.id, agentId), eq(replyAgent.organizationId, organizationId)))
-    .returning();
-  return row ?? null;
+    .set({ enabled: false, updatedAt: new Date() })
+    .where(eq(replyAgent.id, agent.id));
+  return { repliesDisabled: true };
+}
+
+export async function channelHasSingleLiveAgent(
+  platform: string,
+  providerAccountId: string,
+  agentId: string,
+) {
+  const rows = await db
+    .select({ id: replyAgent.id })
+    .from(replyAgent)
+    .innerJoin(
+      connectedAccount,
+      and(
+        eq(replyAgent.connectedAccountId, connectedAccount.id),
+        eq(replyAgent.organizationId, connectedAccount.organizationId),
+      ),
+    )
+    .where(
+      and(
+        eq(connectedAccount.platform, platform),
+        eq(connectedAccount.providerAccountId, providerAccountId),
+        eq(connectedAccount.status, "active"),
+        eq(replyAgent.enabled, true),
+      ),
+    );
+  return rows.length === 1 && rows[0]?.id === agentId;
+}
+
+export async function listEnabledChannelConflicts() {
+  const result = await db.execute(sql`
+    select a.platform, a.provider_account_id as "providerAccountId", count(*)::int as "enabledCount"
+    from reply_agent r
+    join connected_account a
+      on a.id = r.connected_account_id
+     and a.organization_id = r.organization_id
+    where r.enabled = true
+      and a.status = 'active'
+    group by a.platform, a.provider_account_id
+    having count(*) > 1
+  `);
+  return result.rows as Array<{ platform: string; providerAccountId: string; enabledCount: number }>;
 }
 
 export async function deleteReplyAgent(organizationId: string, agentId: string) {

@@ -8,7 +8,31 @@ Webhook routing no longer picks the newest enabled agent and no longer falls bac
 
 The worker rechecks the stored event, agent, and account before website lookup, reply generation, or delivery. Organization, account id, enabled state, active status, platform, provider identity, and the messenger or comment flag must agree. A stored agent id that fails those checks is not replaced with a different workspace. Skip reasons are short codes. Tokens, raw provider bodies, and conversation text are not written in those logs.
 
-Enabling an agent still uses the existing membership check. Any active member of the organization may create, enable, disable, or delete an agent. This package does not add an owner or admin gate. The conflict check now includes another connection of the same Page or Instagram account in the same organization, and it locks the matching agent rows. Two concurrent first-time enables can still both commit because there is no cross-table uniqueness constraint. Routing then refuses the ambiguous set, so neither event is answered. A partial unique index for one enabled agent per platform and provider account id is proposed and not implemented.
+Enabling an agent still uses the existing membership check. Any active member of the organization may create, enable, disable, or delete an agent. This package does not add an owner or admin gate.
+
+## Channel lock
+
+R1 serializes activation with one PostgreSQL transaction-scoped advisory lock. The key is `platform:providerAccountId`, hashed with `hashtextextended(key, 0)`. Create-with-enabled, enable, and a configuration save that leaves the agent enabled all lock, re-read other active connections, and write in that same transaction. A second live agent throws `LiveAgentConflictError`. The API returns 409. Disable takes the same lock so a concurrent enable waits. Each transaction locks one channel, so two channels cannot deadlock each other. A hash collision is a residual false serialization, not a bypass. There is no process-local mutex and no new migration.
+
+Routing counts enabled agents on active connections for that canonical channel before messenger, comment, or mention flags. Two enabled agents with disjoint flags are still `ambiguous`. A Facebook Page and a linked Instagram account are different channels: the Instagram key is `instagram` plus the Instagram user id.
+
+Reconnect sets the account active for publishing inside the same lock. If this account's agent is enabled and another active connection already has an enabled agent, this agent is set `enabled=false`. An already disabled agent stays disabled. Replies are not turned on. Two simultaneous reconnects of previously inactive enabled agents serialize: the first keeps its agent enabled, and the second turns its own agent off. That is lock order, not a scored winner, and it does not disable the other workspace.
+
+The worker still validates before generation. Immediately before `sendMessengerText` or `replyToComment` it re-reads the event, agent, account, flags, and the single-live-agent count. A change skips delivery with `channel_changed_before_delivery`. The database transaction is not held across generation or the provider call. The interval between that re-read and the HTTP request can still deliver a reply that a later change would have rejected. Durable idempotency remains LA-01B.
+
+Owners can list conflicts without changing data:
+
+```sql
+select a.platform, a.provider_account_id, count(*)
+from reply_agent r
+join connected_account a
+  on a.id = r.connected_account_id and a.organization_id = r.organization_id
+where r.enabled and a.status = 'active'
+group by 1, 2
+having count(*) > 1;
+```
+
+Turn extra agents off in the product, or set `enabled` false. Do not delete the account, posts, or inbox history, and do not pick a winner automatically.
 
 Removing an association is not this package. Duplicate reply suppression is LA-01B and is not claimed.
 
@@ -18,7 +42,11 @@ Agent create, enable, disable, and delete remain available to any active member 
 
 ## Verification
 
-One complete cycle after the type fix. The earlier cycle failed typecheck on an empty-array index and is not evidence. Unit 46 passed and 1 Windows file-symlink skip. Integration 12. Typecheck 0. Build `yXee4w3oROZX-BuMIxFED`. E2E 45. Visual 45. Defects 7 passed and 1 failed (R23). Security 5. Teardown 0. Injected env 0. Ordinary passing executions: 46 + 12 + 45 + 45 = 148. The previous 141 remain, plus 4 route checks and 3 routing integration tests.
+LA-01A cycle, kept as the previous baseline: unit 46 passed and 1 Windows file-symlink skip, integration 12, typecheck 0, build `yXee4w3oROZX-BuMIxFED`, E2E 45, visual 45, defects 7 passed and 1 failed (R23), security 5, teardown 0, injected env 0. Ordinary passing executions were 46 + 12 + 45 + 45 = 148. The typecheck-failed cycle before that is not evidence.
+
+R1 cycle on the same branch, parent `cbac2a0`: unit 46 passed and 1 Windows file-symlink skip, integration 24, typecheck 0, build `rLq6Cz0b6zM7FmqWYay7H`, E2E 45, visual 45, defects 7 passed and 1 failed, security 5, teardown 0, injected env 0. Ordinary passing executions: 46 + 24 + 45 + 45 = 160. The 12 new integration tests call the production enable, create, reconnect, and worker functions against disposable Postgres.
+
+R23 failed at `tests/defects/r23.spec.ts:35`, `expect(edit.ok()).toBe(false)`, after the member denial (`403`) and the owner approval (`200`). The stored status and body assertions on the following lines were not reached. That is the material-edit assertion. It remains open and was not changed.
 
 ## Not proven
 

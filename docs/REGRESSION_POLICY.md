@@ -18,6 +18,8 @@ A change to canonical tokens, shared styles, global fonts, or shared primitives 
 
 Do not claim protection for behavior that has no executed test.
 
+Future Live Agent packages must run the ordinary acceptance lifecycle and the dedicated agents gate: `pnpm test:cs01:setup`, `pnpm test:agents:build`, `pnpm test:agents:e2e`, and `pnpm test:cs01:teardown`, with `PLAYWRIGHT_BROWSERS_PATH` set to the local Playwright browsers directory. The ordinary suite stays feature-off. The agents suite sets `NEXT_PUBLIC_AGENTS_ENABLED=true` and `QUEUEORA_ACCEPTANCE_WEB_DIST=.next-agents` itself. Count the 4 repeated authentication setup tests once. The accepted combined non-duplicated total is 175.
+
 ## When coverage exists
 
 Before an integration is called accepted:

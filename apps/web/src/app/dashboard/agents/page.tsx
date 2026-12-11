@@ -1,6 +1,8 @@
 import { notFound } from "next/navigation";
 import {
   AGENT_TEMPLATES,
+  canManageLiveAgents,
+  getOrganizationMemberRole,
   listMetaChannelsForAgents,
   listRecentInboxEvents,
   listReplyAgents,
@@ -15,7 +17,8 @@ export default async function AgentsPage() {
     notFound();
   }
 
-  const { organizationId } = await requireActiveOrganization();
+  const { organizationId, userId } = await requireActiveOrganization();
+  const canManage = canManageLiveAgents(await getOrganizationMemberRole(userId, organizationId));
   const [agents, events, channels] = await Promise.all([
     listReplyAgents(organizationId),
     listRecentInboxEvents(organizationId, 40),
@@ -48,5 +51,5 @@ export default async function AgentsPage() {
     })),
   };
 
-  return <AgentsWorkspace initialData={initialData} />;
+  return <AgentsWorkspace initialData={initialData} canManage={canManage} />;
 }

@@ -620,6 +620,7 @@ export const en = {
     replyComments: "Reply to comments",
     requireMention: "Only reply to comments when the Page is mentioned / tagged",
     enabled: "Deploy agent (live replies)",
+    readOnly: "You can view agents. Only an owner or admin can change them.",
     save: "Save agent",
     saveError: "Could not save agent.",
     loadError: "Could not load agents.",

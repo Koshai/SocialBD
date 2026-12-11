@@ -14,6 +14,7 @@ import {
 
 import { isAgentsFeatureEnabled } from "@/lib/features/agents";
 import { requireActiveOrganization } from "@/lib/dashboard-session";
+import { requireLiveAgentManager } from "@/lib/reply-agent-auth";
 
 export async function GET() {
   if (!isAgentsFeatureEnabled()) {
@@ -49,7 +50,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Agents feature is disabled." }, { status: 404 });
   }
 
-  const { organizationId, userId } = await requireActiveOrganization();
+  const manager = await requireLiveAgentManager();
+  if (manager instanceof NextResponse) return manager;
+  const { organizationId, userId } = manager;
   const body = (await request.json()) as {
     connectedAccountId?: string;
     name?: string;

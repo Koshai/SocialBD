@@ -240,8 +240,8 @@ export async function resolveMessengerSendPageId(input: {
 /**
  * Resolve FB Page id or IG user id to an enabled agent.
  * Messenger webhooks use Page id; IG messaging often uses IG user id.
- * IG accounts store linked Page as username `page:{pageId}` when no IG username,
- * or share the Page access token — we fall back to token match within the org.
+ * IG accounts store linked Page as username `page:{pageId}` or `handle|page:{pageId}`.
+ * Several Instagram users that share one Page alias fail closed. An exact Instagram user id stays its own channel. A shared token is not a routing key.
  */
 export async function getEnabledAgentForMetaPageOrIg(
   pageOrIgId: string,
@@ -356,7 +356,8 @@ export async function upsertReplyAgent(input: {
   requireMention: boolean;
   enabled: boolean;
 }) {
-  return db.transaction(async (tx) => {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const saved = await db.transaction(async (tx) => {
     const [account] = await tx
       .select()
       .from(connectedAccount)
@@ -370,6 +371,23 @@ export async function upsertReplyAgent(input: {
     if (!account) return undefined;
 
     await lockChannel(tx, account.platform, account.providerAccountId);
+    const [lockedAccount] = await tx
+      .select()
+      .from(connectedAccount)
+      .where(
+        and(
+          eq(connectedAccount.id, input.connectedAccountId),
+          eq(connectedAccount.organizationId, input.organizationId),
+        ),
+      )
+      .limit(1);
+    if (!lockedAccount) return undefined;
+    if (
+      lockedAccount.platform !== account.platform ||
+      lockedAccount.providerAccountId !== account.providerAccountId
+    ) {
+      return { identityChanged: true as const };
+    }
     const [existing] = await tx
       .select()
       .from(replyAgent)
@@ -380,13 +398,13 @@ export async function upsertReplyAgent(input: {
         ),
       )
       .limit(1);
-    const willBeLive = input.enabled && account.status === "active";
+    const willBeLive = input.enabled && lockedAccount.status === "active";
     if (willBeLive) {
       const others = await otherLiveAgentIds(
         tx,
-        account.platform,
-        account.providerAccountId,
-        account.id,
+        lockedAccount.platform,
+        lockedAccount.providerAccountId,
+        lockedAccount.id,
       );
       if (others.length > 0) throw new LiveAgentConflictError();
     }
@@ -432,7 +450,11 @@ export async function upsertReplyAgent(input: {
       })
       .returning();
     return created;
-  });
+    });
+    if (saved && "identityChanged" in saved) continue;
+    return saved;
+  }
+  throw new Error("channel_identity_changed");
 }
 
 export async function getReplyAgentById(organizationId: string, agentId: string) {
@@ -449,39 +471,61 @@ export async function setReplyAgentEnabled(
   agentId: string,
   enabled: boolean,
 ) {
-  return db.transaction(async (tx) => {
-    const [existing] = await tx
-      .select()
-      .from(replyAgent)
-      .where(and(eq(replyAgent.id, agentId), eq(replyAgent.organizationId, organizationId)))
-      .limit(1);
-    if (!existing) return null;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const saved = await db.transaction(async (tx) => {
+      const [existing] = await tx
+        .select()
+        .from(replyAgent)
+        .where(and(eq(replyAgent.id, agentId), eq(replyAgent.organizationId, organizationId)))
+        .limit(1);
+      if (!existing) return null;
 
-    const [account] = await tx
-      .select()
-      .from(connectedAccount)
-      .where(eq(connectedAccount.id, existing.connectedAccountId))
-      .limit(1);
-    if (!account || account.organizationId !== organizationId) return null;
+      const [account] = await tx
+        .select()
+        .from(connectedAccount)
+        .where(eq(connectedAccount.id, existing.connectedAccountId))
+        .limit(1);
+      if (!account || account.organizationId !== organizationId) return null;
 
-    await lockChannel(tx, account.platform, account.providerAccountId);
-    if (enabled && account.status === "active") {
-      const others = await otherLiveAgentIds(
-        tx,
-        account.platform,
-        account.providerAccountId,
-        account.id,
-      );
-      if (others.length > 0) throw new LiveAgentConflictError();
-    }
+      await lockChannel(tx, account.platform, account.providerAccountId);
+      const [lockedAccount] = await tx
+        .select()
+        .from(connectedAccount)
+        .where(
+          and(
+            eq(connectedAccount.id, account.id),
+            eq(connectedAccount.organizationId, organizationId),
+          ),
+        )
+        .limit(1);
+      if (!lockedAccount) return null;
+      if (
+        lockedAccount.platform !== account.platform ||
+        lockedAccount.providerAccountId !== account.providerAccountId
+      ) {
+        return { identityChanged: true as const };
+      }
+      if (enabled && lockedAccount.status === "active") {
+        const others = await otherLiveAgentIds(
+          tx,
+          lockedAccount.platform,
+          lockedAccount.providerAccountId,
+          lockedAccount.id,
+        );
+        if (others.length > 0) throw new LiveAgentConflictError();
+      }
 
-    const [row] = await tx
-      .update(replyAgent)
-      .set({ enabled, updatedAt: new Date() })
-      .where(eq(replyAgent.id, existing.id))
-      .returning();
-    return row ?? null;
-  });
+      const [row] = await tx
+        .update(replyAgent)
+        .set({ enabled, updatedAt: new Date() })
+        .where(eq(replyAgent.id, existing.id))
+        .returning();
+      return row ?? null;
+    });
+    if (saved && "identityChanged" in saved) continue;
+    return saved;
+  }
+  throw new Error("channel_identity_changed");
 }
 
 export async function disableOwnLiveAgentIfTaken(

@@ -18,7 +18,9 @@ Routing counts enabled agents on active connections for that canonical channel b
 
 Reconnect sets the account active for publishing inside the same lock. If this account's agent is enabled and another active connection already has an enabled agent, this agent is set `enabled=false`. An already disabled agent stays disabled. Replies are not turned on. Two simultaneous reconnects of previously inactive enabled agents serialize: the first keeps its agent enabled, and the second turns its own agent off. That is lock order, not a scored winner, and it does not disable the other workspace.
 
-The worker still validates before generation. Immediately before `sendMessengerText` or `replyToComment` it re-reads the event, agent, account, flags, and the single-live-agent count. A change skips delivery with `channel_changed_before_delivery`. The database transaction is not held across generation or the provider call. The interval between that re-read and the HTTP request can still deliver a reply that a later change would have rejected. Durable idempotency remains LA-01B.
+The worker still validates before generation. Immediately before delivery it re-reads the event, agent, account, flags, and the single-live-agent count. Send and comment reply use that current account for the token, provider identity, and destination. A system prompt, language, or tone change during generation discards the reply (`agent_config_changed_before_delivery`). Identity or authorization changes skip with `channel_changed_before_delivery`. The database transaction is not held across generation or the provider call. The interval between that re-read and the HTTP request can still deliver a reply that a later change would have rejected. Durable idempotency remains LA-01B.
+
+Enable and enabled-save lock the channel, then re-read the account. Exclusivity uses that post-lock status. If platform or provider account id changed while waiting, the transaction writes nothing and the operation locks the new identity and checks again. Reconnect already locks the destination identity before it marks the account active. Disable re-reads under the same lock and does not turn an agent on.
 
 Owners can list conflicts without changing data:
 
@@ -45,6 +47,8 @@ Agent create, enable, disable, and delete remain available to any active member 
 LA-01A cycle, kept as the previous baseline: unit 46 passed and 1 Windows file-symlink skip, integration 12, typecheck 0, build `yXee4w3oROZX-BuMIxFED`, E2E 45, visual 45, defects 7 passed and 1 failed (R23), security 5, teardown 0, injected env 0. Ordinary passing executions were 46 + 12 + 45 + 45 = 148. The typecheck-failed cycle before that is not evidence.
 
 R1 cycle on the same branch, parent `cbac2a0`: unit 46 passed and 1 Windows file-symlink skip, integration 24, typecheck 0, build `rLq6Cz0b6zM7FmqWYay7H`, E2E 45, visual 45, defects 7 passed and 1 failed, security 5, teardown 0, injected env 0. Ordinary passing executions: 46 + 24 + 45 + 45 = 160. The 12 new integration tests call the production enable, create, reconnect, and worker functions against disposable Postgres.
+
+R1.1 cycle, parent `4d6a38f`: unit 46 passed and 1 Windows file-symlink skip, integration 30, typecheck 0, build `v4fD54m0tOG5qz6d9o_Nn`, E2E 45, visual 45, defects 7 passed and 1 failed (R23), security 5, teardown 0, injected env 0. Ordinary passing executions: 46 + 30 + 45 + 45 = 166. The six added tests cover the stale active status, the enabled save, an identity change under the lock, a rotated token, a shared Instagram alias, and an instruction change during generation.
 
 R23 failed at `tests/defects/r23.spec.ts:35`, `expect(edit.ok()).toBe(false)`, after the member denial (`403`) and the owner approval (`200`). The stored status and body assertions on the following lines were not reached. That is the material-edit assertion. It remains open and was not changed.
 

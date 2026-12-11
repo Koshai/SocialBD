@@ -16,6 +16,7 @@ vi.mock("../../apps/worker/src/openai-agent-reply.ts", () => ({
 
 import { acceptanceEnv } from "../harness/acceptance-env.mjs";
 import {
+  channelAdvisoryKey,
   getEnabledAgentForMetaPageOrIg,
   listEnabledChannelConflicts,
   setReplyAgentEnabled,
@@ -366,6 +367,210 @@ describe("channel exclusivity", () => {
     const stored = await eventStatus(eventId);
     expect(stored.status).toBe("skipped");
     expect(stored.error).not.toBeNull();
+  });
+
+  async function holdChannel(key: string) {
+    const pool = new Pool({ connectionString: acceptanceEnv().DATABASE_URL });
+    const client = await pool.connect();
+    await client.query("begin");
+    await client.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [key]);
+    return {
+      async release() {
+        await client.query("commit");
+        client.release();
+        await pool.end();
+      },
+    };
+  }
+
+  async function waitForLockWaiter() {
+    const pool = new Pool({ connectionString: acceptanceEnv().DATABASE_URL });
+    try {
+      for (let attempt = 0; attempt < 40; attempt += 1) {
+        const waiting = await pool.query(
+          "select count(*)::int as count from pg_locks where locktype = 'advisory' and not granted",
+        );
+        if (waiting.rows[0].count > 0) return;
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      throw new Error("channel lock waiter did not appear");
+    } finally {
+      await pool.end();
+    }
+  }
+
+  const saveInput = (org: string, account: string) => ({
+    organizationId: org,
+    connectedAccountId: account,
+    name: "agent",
+    systemPrompt: "prompt",
+    language: "en",
+    tone: "friendly",
+    replyMessenger: true,
+    replyComments: true,
+    requireMention: false,
+    enabled: true,
+  });
+
+  it("rejects enable after the account becomes active while the lock is held", async () => {
+    const page = `stale-on-${randomUUID()}`;
+    const dormant = randomUUID();
+    const live = randomUUID();
+    const dormantAgent = randomUUID();
+    const liveAgent = randomUUID();
+    await insertAccount({ id: dormant, org: "cs01-org-a", provider: page, status: "inactive" });
+    await insertAccount({ id: live, org: "cs01-org-b", provider: page });
+    await insertAgent({ id: dormantAgent, org: "cs01-org-a", account: dormant, enabled: false });
+    await insertAgent({ id: liveAgent, org: "cs01-org-b", account: live, enabled: true });
+    const holder = await holdChannel(channelAdvisoryKey("facebook_page", page));
+    const pending = setReplyAgentEnabled("cs01-org-a", dormantAgent, true);
+    await waitForLockWaiter();
+    const pool = new Pool({ connectionString: acceptanceEnv().DATABASE_URL });
+    await pool.query("update connected_account set status = 'active' where id = $1", [dormant]);
+    await pool.end();
+    await holder.release();
+    await expect(pending).rejects.toThrow(/channel_already_live/);
+    expect(await enabledCount(page)).toBe(1);
+  });
+
+  it("rejects an enabled save after the account becomes active while the lock is held", async () => {
+    const page = `stale-save-${randomUUID()}`;
+    const dormant = randomUUID();
+    const live = randomUUID();
+    const dormantAgent = randomUUID();
+    const liveAgent = randomUUID();
+    await insertAccount({ id: dormant, org: "cs01-org-a", provider: page, status: "inactive" });
+    await insertAccount({ id: live, org: "cs01-org-b", provider: page });
+    await insertAgent({ id: dormantAgent, org: "cs01-org-a", account: dormant, enabled: false });
+    await insertAgent({ id: liveAgent, org: "cs01-org-b", account: live, enabled: true });
+    const holder = await holdChannel(channelAdvisoryKey("facebook_page", page));
+    const pending = upsertReplyAgent(saveInput("cs01-org-a", dormant));
+    await waitForLockWaiter();
+    const pool = new Pool({ connectionString: acceptanceEnv().DATABASE_URL });
+    await pool.query("update connected_account set status = 'active' where id = $1", [dormant]);
+    await pool.end();
+    await holder.release();
+    await expect(pending).rejects.toThrow(/channel_already_live/);
+    expect(await enabledCount(page)).toBe(1);
+  });
+
+  it("restarts exclusivity when the provider identity changes while the lock is held", async () => {
+    const first = `id-a-${randomUUID()}`;
+    const second = `id-b-${randomUUID()}`;
+    const moving = randomUUID();
+    const occupied = randomUUID();
+    const movingAgent = randomUUID();
+    const occupiedAgent = randomUUID();
+    await insertAccount({ id: moving, org: "cs01-org-a", provider: first, status: "inactive" });
+    await insertAccount({ id: occupied, org: "cs01-org-b", provider: second });
+    await insertAgent({ id: movingAgent, org: "cs01-org-a", account: moving, enabled: false });
+    await insertAgent({ id: occupiedAgent, org: "cs01-org-b", account: occupied, enabled: true });
+    const holder = await holdChannel(channelAdvisoryKey("facebook_page", first));
+    const pending = setReplyAgentEnabled("cs01-org-a", movingAgent, true);
+    await waitForLockWaiter();
+    const pool = new Pool({ connectionString: acceptanceEnv().DATABASE_URL });
+    await pool.query(
+      "update connected_account set provider_account_id = $2, status = 'active' where id = $1",
+      [moving, second],
+    );
+    await pool.end();
+    await holder.release();
+    await expect(pending).rejects.toThrow(/channel_already_live/);
+    expect(await enabledCount(second)).toBe(1);
+  });
+
+  it("sends with the token read after generation", async () => {
+    const page = `token-${randomUUID()}`;
+    const account = randomUUID();
+    const agent = randomUUID();
+    await insertAccount({ id: account, org: "cs01-org-a", provider: page });
+    await insertAgent({ id: agent, org: "cs01-org-a", account, enabled: true });
+    const eventId = await pendingEvent({ account, agent, page });
+    const sent: string[] = [];
+    const original = globalThis.fetch;
+    globalThis.fetch = async (input, init) => {
+      const href = String(input);
+      if (href.includes("/messages")) {
+        sent.push(new URL(href).searchParams.get("access_token") ?? "");
+        return new Response(JSON.stringify({ message_id: "m" }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      return original(input, init);
+    };
+    duringReply.run = async () => {
+      const pool = new Pool({ connectionString: acceptanceEnv().DATABASE_URL });
+      await pool.query("update connected_account set access_token = 'fixture-rotated-token' where id = $1", [
+        account,
+      ]);
+      await pool.end();
+      return "reply";
+    };
+    try {
+      const { processMetaInboxJob } = await import("../../apps/worker/src/meta-inbox-job");
+      await processMetaInboxJob(eventId);
+    } finally {
+      globalThis.fetch = original;
+    }
+    expect(sent).toEqual(["fixture-rotated-token"]);
+    expect(await eventStatus(eventId)).toMatchObject({ status: "replied" });
+  });
+
+  it("keeps exact Instagram identities routable when a shared Page alias is ambiguous", async () => {
+    const page = `alias-${randomUUID()}`;
+    const leftIg = `ig-a-${randomUUID()}`;
+    const rightIg = `ig-b-${randomUUID()}`;
+    const left = randomUUID();
+    const right = randomUUID();
+    await insertAccount({ id: left, org: "cs01-org-a", provider: leftIg, platform: "instagram" });
+    await insertAccount({ id: right, org: "cs01-org-b", provider: rightIg, platform: "instagram" });
+    const pool = new Pool({ connectionString: acceptanceEnv().DATABASE_URL });
+    await pool.query("update connected_account set username = $2 where id = any($1::text[])", [
+      [left, right],
+      `shop|page:${page}`,
+    ]);
+    await pool.end();
+    await insertAgent({ id: randomUUID(), org: "cs01-org-a", account: left, enabled: true });
+    await insertAgent({ id: randomUUID(), org: "cs01-org-b", account: right, enabled: true });
+    expect((await getEnabledAgentForMetaPageOrIg(page, "messenger", "instagram")).status).toBe("ambiguous");
+    expect((await getEnabledAgentForMetaPageOrIg(leftIg, "messenger", "instagram")).status).toBe("matched");
+    expect((await getEnabledAgentForMetaPageOrIg(rightIg, "messenger", "instagram")).status).toBe("matched");
+  });
+
+  it("discards a reply when agent instructions change during generation", async () => {
+    const page = `prompt-${randomUUID()}`;
+    const account = randomUUID();
+    const agent = randomUUID();
+    await insertAccount({ id: account, org: "cs01-org-a", provider: page });
+    await insertAgent({ id: agent, org: "cs01-org-a", account, enabled: true });
+    const eventId = await pendingEvent({ account, agent, page });
+    let sent = false;
+    const original = globalThis.fetch;
+    globalThis.fetch = async (input, init) => {
+      if (String(input).includes("/messages")) {
+        sent = true;
+        return new Response(JSON.stringify({ message_id: "m" }), { status: 200 });
+      }
+      return original(input, init);
+    };
+    duringReply.run = async () => {
+      const pool = new Pool({ connectionString: acceptanceEnv().DATABASE_URL });
+      await pool.query("update reply_agent set system_prompt = 'changed' where id = $1", [agent]);
+      await pool.end();
+      return "reply";
+    };
+    try {
+      const { processMetaInboxJob } = await import("../../apps/worker/src/meta-inbox-job");
+      await processMetaInboxJob(eventId);
+    } finally {
+      globalThis.fetch = original;
+    }
+    expect(sent).toBe(false);
+    expect(await eventStatus(eventId)).toMatchObject({
+      status: "skipped",
+      error: "agent_config_changed_before_delivery",
+    });
   });
 
   it("keeps the supported Facebook and Instagram matches", async () => {

@@ -98,6 +98,15 @@ export async function processMetaInboxJob(eventId: string) {
   }
 
   const { agent, account } = matched!;
+  const generatedFrom = {
+    systemPrompt: agent.systemPrompt,
+    language: agent.language,
+    tone: agent.tone,
+    accountId: account.id,
+    organizationId: account.organizationId,
+    platform: account.platform,
+    providerAccountId: account.providerAccountId,
+  };
   const incoming = event.incomingText!.trim();
 
   await updateInboxEventStatus(eventId, { status: "processing" });
@@ -162,7 +171,7 @@ export async function processMetaInboxJob(eventId: string) {
         currentMatch.account.providerAccountId,
         currentMatch.agent.id,
       ));
-    if (!stillExclusive) {
+    if (!stillExclusive || currentEvent == null || currentMatch == null) {
       await updateInboxEventStatus(eventId, {
         status: "skipped",
         error: "channel_changed_before_delivery",
@@ -170,46 +179,64 @@ export async function processMetaInboxJob(eventId: string) {
       console.info(`[worker] Skipped inbox event ${eventId}: channel_changed_before_delivery`);
       return;
     }
+    const deliveryAccount = currentMatch.account;
+    const identityChanged =
+      deliveryAccount.id !== generatedFrom.accountId ||
+      deliveryAccount.organizationId !== generatedFrom.organizationId ||
+      deliveryAccount.platform !== generatedFrom.platform ||
+      deliveryAccount.providerAccountId !== generatedFrom.providerAccountId;
+    const instructionsChanged =
+      currentMatch.agent.systemPrompt !== generatedFrom.systemPrompt ||
+      currentMatch.agent.language !== generatedFrom.language ||
+      currentMatch.agent.tone !== generatedFrom.tone;
+    if (identityChanged || instructionsChanged) {
+      const reason = instructionsChanged
+        ? "agent_config_changed_before_delivery"
+        : "channel_changed_before_delivery";
+      await updateInboxEventStatus(eventId, { status: "skipped", error: reason });
+      console.info(`[worker] Skipped inbox event ${eventId}: ${reason}`);
+      return;
+    }
 
-    if (event.eventType === "messenger") {
-      if (!event.senderId) {
+    if (currentEvent.eventType === "messenger") {
+      if (!currentEvent.senderId) {
         throw new Error("Messenger event missing sender id.");
       }
 
       const isInstagram =
-        event.platform === "instagram" || account.platform === "instagram";
+        currentEvent.platform === "instagram" || deliveryAccount.platform === "instagram";
 
       // IG webhooks use IG user id as entry.id; Send API needs linked Page id (or /me).
       const pageId = await resolveMessengerSendPageId({
-        account,
-        eventPlatform: event.platform,
-        webhookEntryId: event.pageId,
+        account: deliveryAccount,
+        eventPlatform: currentEvent.platform,
+        webhookEntryId: currentEvent.pageId,
       });
 
       await sendMessengerText({
         pageId,
-        recipientId: event.senderId,
+        recipientId: currentEvent.senderId,
         text: replyText,
-        pageAccessToken: account.accessToken,
+        pageAccessToken: deliveryAccount.accessToken,
         instagram: isInstagram,
       });
-    } else if (event.eventType === "comment" || event.eventType === "mention") {
+    } else if (currentEvent.eventType === "comment" || currentEvent.eventType === "mention") {
       let commentId: string | null = null;
       try {
-        const payload = JSON.parse(event.payload) as {
+        const payload = JSON.parse(currentEvent.payload) as {
           value?: { comment_id?: string; id?: string };
           comment_id?: string;
         };
         commentId =
           payload.value?.comment_id ??
           payload.comment_id ??
-          (event.platform === "instagram" ? payload.value?.id : undefined) ??
+          (currentEvent.platform === "instagram" ? payload.value?.id : undefined) ??
           null;
       } catch {
         commentId = null;
       }
-      if (!commentId && event.externalId.includes(":")) {
-        commentId = event.externalId.split(":").slice(1).join(":");
+      if (!commentId && currentEvent.externalId.includes(":")) {
+        commentId = currentEvent.externalId.split(":").slice(1).join(":");
       }
       if (!commentId) {
         throw new Error("Comment event missing comment id.");
@@ -218,11 +245,11 @@ export async function processMetaInboxJob(eventId: string) {
       await replyToComment({
         commentId,
         message: replyText,
-        pageAccessToken: account.accessToken,
-        instagram: event.platform === "instagram",
+        pageAccessToken: deliveryAccount.accessToken,
+        instagram: currentEvent.platform === "instagram",
       });
     } else {
-      throw new Error(`Unsupported event type: ${event.eventType}`);
+      throw new Error(`Unsupported event type: ${currentEvent.eventType}`);
     }
 
     await updateInboxEventStatus(eventId, {

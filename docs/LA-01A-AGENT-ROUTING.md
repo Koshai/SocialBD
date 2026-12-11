@@ -64,7 +64,7 @@ The worker rechecks immediately before the provider request and sends with that 
 
 ## LA-01A-R2
 
-Submitted locally on `fix/la-01a-r2-agent-authorization` from `0c2fd6c`. Not accepted.
+Accepted with R2.1 and R2.2 on `fix/la-01a-r2-agent-authorization`. Checkpoints: main `0c2fd6c`, R2 `7645de5`, R2.1 `b67fedb`, R2.2 `462811b`. Agent B verified the authorization correction, reproduced the ordinary 171, and passed the feature-enabled browser behavior. Owner acceptance covers the whole chain.
 
 Owner and admin may view, create, edit, enable, disable, and delete a Live Agent. An ordinary member may read agents in the active workspace and receives 403 on POST, PATCH, and DELETE. The role comes from the membership row for the session organization. A client-supplied role or organization id is ignored. A sole member does not gain Live Agent writes. List and conflict reads join the agent and connected account on both id and organization, so a corrupt link does not return the other account's name, provider id, prompt, or token. A conflict names the other workspace only when the user is a member there. Channel exclusivity and worker validation are unchanged. The agents screen stays behind `NEXT_PUBLIC_AGENTS_ENABLED`, which the acceptance build leaves unset, so the shared browser suite does not open that screen and the visual baselines stay as they are. Permission presentation is covered by the component test in English and Bangla, with the mutation controls disabled for a member.
 
@@ -100,6 +100,29 @@ The acceptance output directory is `QUEUEORA_ACCEPTANCE_WEB_DIST=.next-agents`. 
 R2.2 cycle, parent shell started with `NEXT_PUBLIC_AGENTS_ENABLED=true` and `QUEUEORA_ACCEPTANCE_WEB_DIST=.next-agents`: unit/component 48 passed and 1 Windows file-symlink skip, integration 33, typecheck 0, ordinary build `gAAO6WBeDYxk_GkM5shuF` in `apps/web/.next`, E2E 45, visual 45, defects 7 passed and 1 failed (R23), security 5, injected env 0. The same shell then set only the parent flag to false and left the parent dist selector in place. Agents build `oLwxfFM0lz47ELTGsMvit` was written to `apps/web/.next-agents`, and the ordinary build id was still `gAAO6WBeDYxk_GkM5shuF`. Agents Playwright passed 8, including the 4 repeated authentication setup tests. The owner scenario now deletes through the Delete button after the member persisted-state checks, and PostgreSQL no longer has that row. Teardown exit 0. Combined non-duplicated executions: 171 + 4 feature tests = 175.
 
 A separate Next config load with the feature flag true and no acceptance selector resolved `distDir` `.next`. A fresh load with the selector `.next-agents` and the feature flag false resolved `distDir` `.next-agents`. Outbound TCP guards and the disposable database and queue checks remain in the ordinary unit and integration runs.
+
+## Owner acceptance
+
+Accepted on `fix/la-01a-r2-agent-authorization` at `462811bc739eecd13847a08d66e4b39ff61194d6`. Preserved checkpoints: main baseline `0c2fd6c11020ff9f33cf42a163bac326c2a9d4ae`, R2 `7645de53209722edd63729838645736f516c1160`, R2.1 `b67fedb5f56f2562fd56893c27b96b736e08f41a`, R2.2 `462811bc739eecd13847a08d66e4b39ff61194d6`. Agent B independently verified authorization and the feature-enabled browser behavior, and reproduced 171 ordinary passing executions. Owner acceptance covers R2, R2.1, and R2.2 together.
+
+Accepted regression: unit/component 48 passed and 1 Windows file-symlink skip; integration 33; ordinary E2E 45; ordinary visual 45; ordinary total 171; dedicated agents suite 8 passed, including 4 repeated authentication setup tests; combined non-duplicated total 175; security 5; defects 7 passed and 1 failed (R23); frozen installation passed; uncached typecheck and both sanitized builds passed; injected env 0; teardown passed. The R2.2 ordinary build is `gAAO6WBeDYxk_GkM5shuF` in `apps/web/.next`. The R2.2 agents build is `oLwxfFM0lz47ELTGsMvit` in `apps/web/.next-agents`. Earlier build ids remain recorded above and are not added again.
+
+Inherited isolation evidence: a parent shell with `NEXT_PUBLIC_AGENTS_ENABLED=true` and `QUEUEORA_ACCEPTANCE_WEB_DIST=.next-agents` still produced an ordinary environment with both values empty, and the ordinary browser suite passed. The same shell then set only the parent flag to false. The agents build and browser suite still selected `.next-agents` and passed. A production Next config load with the feature enabled and no acceptance selector kept `distDir` `.next`.
+
+Role evidence is the membership row for the active organization id, not the display name. The owner browser scenario deletes through the Delete button after the member persisted-state checks, and that PostgreSQL row is then absent.
+
+Future Live Agent packages must run the ordinary acceptance lifecycle and these dedicated commands, with `PLAYWRIGHT_BROWSERS_PATH` set to the local Playwright browsers directory:
+
+```powershell
+pnpm test:cs01:setup
+pnpm test:agents:build
+pnpm test:agents:e2e
+pnpm test:cs01:teardown
+```
+
+Those commands are a mandatory regression gate. They do not replace the ordinary 171, and the 4 repeated authentication setup tests are not counted twice.
+
+Remaining limitations: channel locking is application-level, not database uniqueness. Direct SQL can bypass it. The final validation-to-provider-request race remains. Durable delivery protection remains LA-01B. R23, R24, R25, and the dependency gates remain open. There is no production live acceptance. There is no accessibility certification and no pixel-perfect design certification. The 17 role screenshots are evidence, not visual goldens.
 
 ## Not proven
 

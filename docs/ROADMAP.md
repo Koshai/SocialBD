@@ -36,6 +36,12 @@ The earlier M0B text that treated architecture modernization as the next build i
 **Record:** `docs/LA-01A-AGENT-ROUTING.md`.  
 **Limit:** Application advisory lock only. No uniqueness migration. Duplicate-reply protection remains LA-01B.
 
+## LA-01A-R2 — Live Agent authorization
+
+**Status:** Accepted at `462811b` on `fix/la-01a-r2-agent-authorization`, including R2 `7645de5` and R2.1 `b67fedb`, from main `0c2fd6c`. Not a license to start LA-01B or CS-02.  
+**Record:** `docs/LA-01A-AGENT-ROUTING.md`.  
+**Limit:** Owner and admin mutations only. Ordinary 171 plus a dedicated agents suite of 8 (combined non-duplicated 175). No production live acceptance. No accessibility or pixel-perfect certification.
+
 ## M1 — Engineering baseline is green
 
 **Scope:** Make lint honest for Node scripts, add a test runner, and keep typecheck and build green. No feature work.  

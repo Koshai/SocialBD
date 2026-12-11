@@ -1,6 +1,7 @@
 import { and, asc, eq, sql } from "drizzle-orm";
 
 import { db } from "./db";
+import { disableOwnLiveAgentIfTaken, lockChannel } from "./reply-agents";
 import { connectedAccount } from "./schema/connected-account";
 
 export type PublicConnectedAccount = {
@@ -63,30 +64,15 @@ export async function upsertFacebookPageAccount(input: {
   const now = new Date();
   const id = crypto.randomUUID();
 
-  await db
-    .insert(connectedAccount)
-    .values({
-      id,
-      organizationId: input.organizationId,
-      platform: "facebook_page",
-      providerAccountId: input.pageId,
-      displayName: input.displayName,
-      username: input.username ?? null,
-      pictureUrl: input.pictureUrl ?? null,
-      accessToken: input.accessToken,
-      tokenExpiresAt: input.tokenExpiresAt ?? null,
-      scopes: input.scopes,
-      status: "active",
-      createdAt: now,
-      updatedAt: now,
-    })
-    .onConflictDoUpdate({
-      target: [
-        connectedAccount.organizationId,
-        connectedAccount.platform,
-        connectedAccount.providerAccountId,
-      ],
-      set: {
+  await db.transaction(async (tx) => {
+    await lockChannel(tx, "facebook_page", input.pageId);
+    const [row] = await tx
+      .insert(connectedAccount)
+      .values({
+        id,
+        organizationId: input.organizationId,
+        platform: "facebook_page",
+        providerAccountId: input.pageId,
         displayName: input.displayName,
         username: input.username ?? null,
         pictureUrl: input.pictureUrl ?? null,
@@ -94,9 +80,35 @@ export async function upsertFacebookPageAccount(input: {
         tokenExpiresAt: input.tokenExpiresAt ?? null,
         scopes: input.scopes,
         status: "active",
+        createdAt: now,
         updatedAt: now,
-      },
+      })
+      .onConflictDoUpdate({
+        target: [
+          connectedAccount.organizationId,
+          connectedAccount.platform,
+          connectedAccount.providerAccountId,
+        ],
+        set: {
+          displayName: input.displayName,
+          username: input.username ?? null,
+          pictureUrl: input.pictureUrl ?? null,
+          accessToken: input.accessToken,
+          tokenExpiresAt: input.tokenExpiresAt ?? null,
+          scopes: input.scopes,
+          status: "active",
+          updatedAt: now,
+        },
+      })
+      .returning({ id: connectedAccount.id });
+    if (!row) return;
+    await disableOwnLiveAgentIfTaken(tx, {
+      organizationId: input.organizationId,
+      connectedAccountId: row.id,
+      platform: "facebook_page",
+      providerAccountId: input.pageId,
     });
+  });
 }
 
 /** Keep handle + linked Page so agents/webhooks can resolve Page id for IG DMs. */
@@ -121,30 +133,15 @@ export async function upsertInstagramAccount(input: {
   const id = crypto.randomUUID();
   const username = igUsernameWithLinkedPage(input.username, input.linkedPageId);
 
-  await db
-    .insert(connectedAccount)
-    .values({
-      id,
-      organizationId: input.organizationId,
-      platform: "instagram",
-      providerAccountId: input.igUserId,
-      displayName: input.displayName,
-      username,
-      pictureUrl: input.pictureUrl ?? null,
-      accessToken: input.pageAccessToken,
-      tokenExpiresAt: input.tokenExpiresAt ?? null,
-      scopes: input.scopes,
-      status: "active",
-      createdAt: now,
-      updatedAt: now,
-    })
-    .onConflictDoUpdate({
-      target: [
-        connectedAccount.organizationId,
-        connectedAccount.platform,
-        connectedAccount.providerAccountId,
-      ],
-      set: {
+  await db.transaction(async (tx) => {
+    await lockChannel(tx, "instagram", input.igUserId);
+    const [row] = await tx
+      .insert(connectedAccount)
+      .values({
+        id,
+        organizationId: input.organizationId,
+        platform: "instagram",
+        providerAccountId: input.igUserId,
         displayName: input.displayName,
         username,
         pictureUrl: input.pictureUrl ?? null,
@@ -152,9 +149,35 @@ export async function upsertInstagramAccount(input: {
         tokenExpiresAt: input.tokenExpiresAt ?? null,
         scopes: input.scopes,
         status: "active",
+        createdAt: now,
         updatedAt: now,
-      },
+      })
+      .onConflictDoUpdate({
+        target: [
+          connectedAccount.organizationId,
+          connectedAccount.platform,
+          connectedAccount.providerAccountId,
+        ],
+        set: {
+          displayName: input.displayName,
+          username,
+          pictureUrl: input.pictureUrl ?? null,
+          accessToken: input.pageAccessToken,
+          tokenExpiresAt: input.tokenExpiresAt ?? null,
+          scopes: input.scopes,
+          status: "active",
+          updatedAt: now,
+        },
+      })
+      .returning({ id: connectedAccount.id });
+    if (!row) return;
+    await disableOwnLiveAgentIfTaken(tx, {
+      organizationId: input.organizationId,
+      connectedAccountId: row.id,
+      platform: "instagram",
+      providerAccountId: input.igUserId,
     });
+  });
 }
 
 export async function upsertLinkedInOrganizationAccount(input: {

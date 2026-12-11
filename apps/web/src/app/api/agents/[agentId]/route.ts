@@ -3,6 +3,7 @@ import {
   deleteReplyAgent,
   findLiveAgentConflict,
   getReplyAgentById,
+  LiveAgentConflictError,
   liveAgentConflictMessage,
   setReplyAgentEnabled,
 } from "@socialbd/db";
@@ -57,7 +58,15 @@ export async function PATCH(request: Request, context: RouteContext) {
     }
   }
 
-  const agent = await setReplyAgentEnabled(organizationId, agentId.trim(), enabled);
+  let agent;
+  try {
+    agent = await setReplyAgentEnabled(organizationId, agentId.trim(), enabled);
+  } catch (error) {
+    if (error instanceof LiveAgentConflictError) {
+      return NextResponse.json({ error: liveAgentConflictMessage(null) }, { status: 409 });
+    }
+    throw error;
+  }
   if (!agent) {
     return NextResponse.json({ error: "Could not update agent." }, { status: 500 });
   }

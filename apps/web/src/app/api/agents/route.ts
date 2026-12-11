@@ -3,6 +3,7 @@ import {
   AGENT_TEMPLATES,
   findLiveAgentConflict,
   getConnectedAccountForOrganization,
+  LiveAgentConflictError,
   liveAgentConflictMessage,
   getTemplateSystemPrompt,
   listRecentInboxEvents,
@@ -104,19 +105,25 @@ export async function POST(request: Request) {
     (template ? (language === "bn" ? template.nameBn : template.name) : null) ||
     `${account.displayName} agent`;
 
-  const agent = await upsertReplyAgent({
-    organizationId,
-    connectedAccountId,
-    name,
-    templateId,
-    systemPrompt,
-    language,
-    tone: body.tone?.trim() || "friendly",
-    replyMessenger: body.replyMessenger !== false,
-    replyComments: body.replyComments !== false,
-    requireMention: body.requireMention !== false,
-    enabled: body.enabled === true,
-  });
-
-  return NextResponse.json({ agent });
+  try {
+    const agent = await upsertReplyAgent({
+      organizationId,
+      connectedAccountId,
+      name,
+      templateId,
+      systemPrompt,
+      language,
+      tone: body.tone?.trim() || "friendly",
+      replyMessenger: body.replyMessenger !== false,
+      replyComments: body.replyComments !== false,
+      requireMention: body.requireMention !== false,
+      enabled: body.enabled === true,
+    });
+    return NextResponse.json({ agent });
+  } catch (error) {
+    if (error instanceof LiveAgentConflictError) {
+      return NextResponse.json({ error: liveAgentConflictMessage(null) }, { status: 409 });
+    }
+    throw error;
+  }
 }

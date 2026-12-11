@@ -30,6 +30,12 @@ The earlier M0B text that treated architecture modernization as the next build i
 **Record:** `docs/creative-studio/CS-00.md`.  
 **Proposed next package, if the owner approves one:** CS-01 testing foundation. Do not open it from this roadmap.
 
+## LA-01A — Live agent channel exclusivity
+
+**Status:** Accepted at `257350e` on `fix/la-01a-agent-routing`, including `cbac2a0` and R1 `4d6a38f`. Not a license to start LA-01B or CS-02.  
+**Record:** `docs/LA-01A-AGENT-ROUTING.md`.  
+**Limit:** Application advisory lock only. No uniqueness migration. Duplicate-reply protection remains LA-01B.
+
 ## M1 — Engineering baseline is green
 
 **Scope:** Make lint honest for Node scripts, add a test runner, and keep typecheck and build green. No feature work.  

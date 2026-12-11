@@ -36,7 +36,13 @@ export async function listReplyAgents(organizationId: string) {
       providerAccountId: connectedAccount.providerAccountId,
     })
     .from(replyAgent)
-    .innerJoin(connectedAccount, eq(replyAgent.connectedAccountId, connectedAccount.id))
+    .innerJoin(
+      connectedAccount,
+      and(
+        eq(replyAgent.connectedAccountId, connectedAccount.id),
+        eq(replyAgent.organizationId, connectedAccount.organizationId),
+      ),
+    )
     .where(eq(replyAgent.organizationId, organizationId))
     .orderBy(desc(replyAgent.updatedAt));
 
@@ -297,7 +303,12 @@ export async function findLiveAgentConflict(input: {
       providerAccountId: connectedAccount.providerAccountId,
     })
     .from(connectedAccount)
-    .where(eq(connectedAccount.id, input.connectedAccountId))
+    .where(
+      and(
+        eq(connectedAccount.id, input.connectedAccountId),
+        eq(connectedAccount.organizationId, input.organizationId),
+      ),
+    )
     .limit(1);
   if (!account) return null;
 
@@ -308,7 +319,13 @@ export async function findLiveAgentConflict(input: {
       workspaceName: organization.name,
     })
     .from(replyAgent)
-    .innerJoin(connectedAccount, eq(replyAgent.connectedAccountId, connectedAccount.id))
+    .innerJoin(
+      connectedAccount,
+      and(
+        eq(replyAgent.connectedAccountId, connectedAccount.id),
+        eq(replyAgent.organizationId, connectedAccount.organizationId),
+      ),
+    )
     .innerJoin(organization, eq(replyAgent.organizationId, organization.id))
     .where(
       and(

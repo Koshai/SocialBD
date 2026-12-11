@@ -60,7 +60,15 @@ Accepted regression: unit/component 46 passed and 1 Windows file-symlink skip; i
 
 Exclusivity is application-level. Activation takes a transaction advisory lock and re-reads account state after the lock. There is no database uniqueness constraint. Direct SQL can still store two enabled agents. Owners reconcile existing conflicts by turning extra agents off. Do not delete accounts, posts, or inbox history, and do not pick a winner automatically. The read-only conflict query is in the channel-lock section.
 
-The worker rechecks immediately before the provider request and sends with that current account. A change between that check and the HTTP request can still deliver. Duplicate-reply protection is LA-01B. Any active organization member may still create, enable, disable, or delete an agent. Production accounts were not used for acceptance. R23, R24, R25, and the dependency gates remain open.
+The worker rechecks immediately before the provider request and sends with that current account. A change between that check and the HTTP request can still deliver. Duplicate-reply protection is LA-01B. At LA-01A acceptance, any active member could change an agent. LA-01A-R2 replaces that with the owner and admin rule below. Production accounts were not used for acceptance. R23, R24, R25, and the dependency gates remain open.
+
+## LA-01A-R2
+
+Submitted locally on `fix/la-01a-r2-agent-authorization` from `0c2fd6c`. Not accepted.
+
+Owner and admin may view, create, edit, enable, disable, and delete a Live Agent. An ordinary member may read agents in the active workspace and receives 403 on POST, PATCH, and DELETE. The role comes from the membership row for the session organization. A client-supplied role or organization id is ignored. A sole member does not gain Live Agent writes. List and conflict reads join the agent and connected account on both id and organization, so a corrupt link does not return the other account's name, provider id, prompt, or token. A conflict names the other workspace only when the user is a member there. Channel exclusivity and worker validation are unchanged. The agents screen stays behind `NEXT_PUBLIC_AGENTS_ENABLED`, which the acceptance build leaves unset, so the shared browser suite does not open that screen and the visual baselines stay as they are. Permission presentation is covered by the component test in English and Bangla, with the mutation controls disabled for a member.
+
+R2 cycle: unit/component 48 passed and 1 Windows file-symlink skip, integration 33, typecheck 0, build `buIFiCOI8NmECTfMuoDHw`, E2E 45, visual 45, defects 7 passed and 1 failed (R23 at the material-edit assertion), security 5, teardown 0, injected env 0. Ordinary passing executions: 48 + 33 + 45 + 45 = 171. The previous accepted 166 remain the LA-01A baseline.
 
 ## Not proven
 

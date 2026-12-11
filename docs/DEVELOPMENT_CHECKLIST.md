@@ -58,7 +58,8 @@ Check an item only when `docs/ACCEPTANCE.md` is satisfied. M0A does not check pr
 - [x] SEC-03 accepted at `500cb94` as bounded tenant-relationship remediation. R21 remediated in application reads and writes. Not production security certification, structural database enforcement, deployment, or product acceptance. Three R22 failures and R23 remain. See `docs/SEC-03-TENANT-INTEGRITY.md`.
 - [x] FIX-01 accepted at `b959b5d` as the R22 caption-only composer correction. Not production, deployment, complete composer, design, or live-provider acceptance. R23 remains. See `docs/FIX-01-CAPTION-ONLY-COMPOSER.md`.
 - [x] FIX-02 accepted at `066462a`, including FIX-02-R1, as the bounded Ideas image-removal correction. Not complete Ideas, design, production security, or deployment acceptance. R23, R24, and R25 remain. See `docs/FIX-02-IDEAS-IMAGE-REMOVAL.md`.
-- [x] LA-01A accepted at `257350e`, including `cbac2a0` and R1 `4d6a38f`, as application-level channel exclusivity. Not database uniqueness, duplicate-reply protection, role-policy change, or production live acceptance. R23, R24, R25, and dependency gates remain. LA-01B is not started. See `docs/LA-01A-AGENT-ROUTING.md`.
+- [x] LA-01A accepted at `257350e`, including `cbac2a0` and R1 `4d6a38f`, as application-level channel exclusivity. Not database uniqueness, duplicate-reply protection, or production live acceptance. R23, R24, R25, and dependency gates remain. LA-01B is not started. See `docs/LA-01A-AGENT-ROUTING.md`.
+- [ ] LA-01A-R2 submitted locally. Owner and admin may change Live Agents. Members are read-only. Not accepted. See `docs/LA-01A-AGENT-ROUTING.md`.
 - [ ] CS-02 proposed only and suspended. Provider-independent foundation. Not started. No Creative Studio, provider, Brand Kit, image generation, or video generation.
 - [ ] Screenshots of Ideas and Create Post
 - [ ] Owner acceptance

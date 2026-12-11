@@ -62,7 +62,13 @@ type AgentsPayload = {
 
 const TONES = ["friendly", "professional", "concise"] as const;
 
-export function AgentsWorkspace({ initialData = null }: { initialData?: AgentsPayload | null }) {
+export function AgentsWorkspace({
+  initialData = null,
+  canManage = false,
+}: {
+  initialData?: AgentsPayload | null;
+  canManage?: boolean;
+}) {
   const { t, locale } = usePreferences();
   const [data, setData] = useState<AgentsPayload | null>(initialData);
   const [error, setError] = useState<string | null>(null);
@@ -181,6 +187,7 @@ export function AgentsWorkspace({ initialData = null }: { initialData?: AgentsPa
   }
 
   async function setAgentEnabled(agent: Agent, nextEnabled: boolean) {
+    if (!canManage) return;
     setActionId(agent.id);
     setError(null);
     setMessage(null);
@@ -206,6 +213,7 @@ export function AgentsWorkspace({ initialData = null }: { initialData?: AgentsPa
   }
 
   async function deleteAgent(agent: Agent) {
+    if (!canManage) return;
     if (!window.confirm(t("agents.deleteConfirm"))) return;
     setActionId(agent.id);
     setError(null);
@@ -229,6 +237,7 @@ export function AgentsWorkspace({ initialData = null }: { initialData?: AgentsPa
   }
 
   async function save() {
+    if (!canManage) return;
     setSaving(true);
     setMessage(null);
     setError(null);
@@ -285,6 +294,11 @@ export function AgentsWorkspace({ initialData = null }: { initialData?: AgentsPa
         <CardTitle>{t("agents.title")}</CardTitle>
         <CardDescription>{t("agents.subtitle")}</CardDescription>
         <p className="mt-3 text-sm text-muted">{t("agents.setupHint")}</p>
+        {canManage ? null : (
+          <p className="mt-3 text-sm text-muted" role="status">
+            {t("agents.readOnly")}
+          </p>
+        )}
         {error ? <p className="mt-3 text-sm text-red-700">{error}</p> : null}
         {message ? <p className="mt-3 text-sm text-emerald-700">{message}</p> : null}
       </Card>
@@ -294,7 +308,7 @@ export function AgentsWorkspace({ initialData = null }: { initialData?: AgentsPa
           <CardTitle>{t("agents.deployTitle")}</CardTitle>
           <CardDescription>{t("agents.deployDesc")}</CardDescription>
 
-          <div className="mt-4 space-y-4">
+          <fieldset className="mt-4 space-y-4" disabled={!canManage}>
             <label className="block space-y-1.5">
               <span className="text-sm font-medium">{t("agents.channel")}</span>
               <select
@@ -441,12 +455,12 @@ export function AgentsWorkspace({ initialData = null }: { initialData?: AgentsPa
 
             <Button
               type="button"
-              disabled={saving || !connectedAccountId || !systemPrompt.trim()}
+              disabled={!canManage || saving || !connectedAccountId || !systemPrompt.trim()}
               onClick={() => void save()}
             >
               {saving ? t("common.working") : t("agents.save")}
             </Button>
-          </div>
+          </fieldset>
         </Card>
 
         <div className="space-y-6">
@@ -470,14 +484,14 @@ export function AgentsWorkspace({ initialData = null }: { initialData?: AgentsPa
                         </p>
                       </div>
                       <div className="flex flex-wrap gap-2">
-                        <Button type="button" variant="secondary" size="sm" onClick={() => editAgent(agent)}>
+                        <Button type="button" variant="secondary" size="sm" disabled={!canManage} onClick={() => editAgent(agent)}>
                           {t("agents.edit")}
                         </Button>
                         <Button
                           type="button"
                           variant="outline"
                           size="sm"
-                          disabled={actionId === agent.id}
+                          disabled={!canManage || actionId === agent.id}
                           onClick={() => void setAgentEnabled(agent, !agent.enabled)}
                         >
                           {agent.enabled ? t("agents.disable") : t("agents.enable")}
@@ -486,7 +500,7 @@ export function AgentsWorkspace({ initialData = null }: { initialData?: AgentsPa
                           type="button"
                           variant="outline"
                           size="sm"
-                          disabled={actionId === agent.id}
+                          disabled={!canManage || actionId === agent.id}
                           onClick={() => void deleteAgent(agent)}
                           className="text-red-700 hover:text-red-800"
                         >

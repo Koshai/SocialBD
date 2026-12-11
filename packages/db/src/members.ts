@@ -63,6 +63,11 @@ export function canPublishWithoutApproval(role: OrganizationRole | null) {
   return role === "owner" || role === "admin";
 }
 
+/** Live Agent writes are owner or admin only. A sole member does not gain this permission. */
+export function canManageLiveAgents(role: OrganizationRole | null) {
+  return role === "owner" || role === "admin";
+}
+
 /** Solo workspaces: the only member can always publish (no second approver needed). */
 export async function isSoleOrganizationMember(userId: string, organizationId: string) {
   const [totals] = await db

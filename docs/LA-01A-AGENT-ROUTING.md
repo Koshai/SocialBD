@@ -1,6 +1,6 @@
 # LA-01A live agent tenant isolation and routing
 
-Submitted locally from `4d8a2762c00accf5865c55610c985319bfe0d513`. Not accepted, not pushed, and not merged. CS-02 stays suspended.
+Accepted as the live-agent routing correction at `257350ecd84e28b2977b9ae81fc68dcc622811e9`, including R1 (`4d6a38f`) and R1.1 (`257350e`). The first implementation is `cbac2a0b023b9f03fbed6df43cc21369878d2239`, parent `4d8a2762c00accf5865c55610c985319bfe0d513`. This is not production live acceptance, database uniqueness, duplicate-reply protection, or a role-policy change. CS-02 stays suspended. LA-01B is not started.
 
 ## What changed
 
@@ -51,6 +51,16 @@ R1 cycle on the same branch, parent `cbac2a0`: unit 46 passed and 1 Windows file
 R1.1 cycle, parent `4d6a38f`: unit 46 passed and 1 Windows file-symlink skip, integration 30, typecheck 0, build `v4fD54m0tOG5qz6d9o_Nn`, E2E 45, visual 45, defects 7 passed and 1 failed (R23), security 5, teardown 0, injected env 0. Ordinary passing executions: 46 + 30 + 45 + 45 = 166. The six added tests cover the stale active status, the enabled save, an identity change under the lock, a rotated token, a shared Instagram alias, and an instruction change during generation.
 
 R23 failed at `tests/defects/r23.spec.ts:35`, `expect(edit.ok()).toBe(false)`, after the member denial (`403`) and the owner approval (`200`). The stored status and body assertions on the following lines were not reached. That is the material-edit assertion. It remains open and was not changed.
+
+## Owner acceptance
+
+Accepted on `fix/la-01a-agent-routing` at `257350ecd84e28b2977b9ae81fc68dcc622811e9`. Preserved checkpoints: main baseline `4d8a276`, LA-01A `cbac2a0`, LA-01A-R1 `4d6a38f`, LA-01A-R1.1 `257350e`. Independent review reproduced 160 ordinary passing executions on R1 and then required the stale-status and stale-delivery corrections in R1.1. Owner acceptance covers the whole chain.
+
+Accepted regression: unit/component 46 passed and 1 Windows file-symlink skip; integration 30; E2E 45; visual 45; ordinary total 166; security 5; defects 7 passed and 1 failed (R23); fresh uncached typecheck and build passed (`v4fD54m0tOG5qz6d9o_Nn` on the R1.1 implementation cycle); injected env 0; teardown passed. Earlier cycles remain recorded above and are not replaced by this total.
+
+Exclusivity is application-level. Activation takes a transaction advisory lock and re-reads account state after the lock. There is no database uniqueness constraint. Direct SQL can still store two enabled agents. Owners reconcile existing conflicts by turning extra agents off. Do not delete accounts, posts, or inbox history, and do not pick a winner automatically. The read-only conflict query is in the channel-lock section.
+
+The worker rechecks immediately before the provider request and sends with that current account. A change between that check and the HTTP request can still deliver. Duplicate-reply protection is LA-01B. Any active organization member may still create, enable, disable, or delete an agent. Production accounts were not used for acceptance. R23, R24, R25, and the dependency gates remain open.
 
 ## Not proven
 

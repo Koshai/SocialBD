@@ -484,7 +484,7 @@ export function AgentsWorkspace({
                         </p>
                       </div>
                       <div className="flex flex-wrap gap-2">
-                        <Button type="button" variant="secondary" size="sm" disabled={!canManage} onClick={() => editAgent(agent)}>
+                        <Button type="button" variant="secondary" size="sm" onClick={() => editAgent(agent)}>
                           {t("agents.edit")}
                         </Button>
                         <Button

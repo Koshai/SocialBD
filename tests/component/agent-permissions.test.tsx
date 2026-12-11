@@ -101,7 +101,7 @@ describe("agent permission presentation", () => {
     expect(screen.getByRole("status").textContent).toBe(
       "You can view agents. Only an owner or admin can change them.",
     );
-    expect(screen.getByRole("button", { name: "Edit" }).hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole("button", { name: "Edit" }).hasAttribute("disabled")).toBe(false);
     expect(screen.getByRole("button", { name: "Enable" }).hasAttribute("disabled")).toBe(true);
   });
 });

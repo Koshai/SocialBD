@@ -70,6 +70,29 @@ Owner and admin may view, create, edit, enable, disable, and delete a Live Agent
 
 R2 cycle: unit/component 48 passed and 1 Windows file-symlink skip, integration 33, typecheck 0, build `buIFiCOI8NmECTfMuoDHw`, E2E 45, visual 45, defects 7 passed and 1 failed (R23 at the material-edit assertion), security 5, teardown 0, injected env 0. Ordinary passing executions: 48 + 33 + 45 + 45 = 171. The previous accepted 166 remain the LA-01A baseline.
 
+A later feature-off rerun on this branch, after the separate agents build configuration, repeated that ordinary count with build `CSUN_Y13ydQ3ZXLlwqzIj`. It is the same 171 and is not added again.
+
+## LA-01A-R2.1
+
+Permanent browser coverage uses a second acceptance configuration. `agentsAcceptanceEnv()` is the ordinary acceptance environment plus `NEXT_PUBLIC_AGENTS_ENABLED=true`. The ordinary allowlist is unchanged, so production and the shared suite stay feature-off. When that flag is true, Next writes `apps/web/.next-agents`. `pnpm test:build` still deletes only `apps/web/.next`.
+
+Feature-enabled commands, with `PLAYWRIGHT_BROWSERS_PATH` set to the local Playwright browsers directory:
+
+```powershell
+pnpm test:cs01:setup
+pnpm test:agents:build
+pnpm test:agents:e2e
+pnpm test:cs01:teardown
+```
+
+The agents server is `next start` on `127.0.0.1:3011` only. It does not start the worker. Credentials stay the disposable fixture password. No Meta or paid AI request is part of the suite.
+
+Feature build `WEB_BUILD_ID` `-o_I34GYvMuYkCQZrhzeH`. Injected env 0. Teardown exit 0.
+
+`pnpm test:agents:e2e` passed 8 Playwright tests: 4 repeated authentication setup tests (already inside the ordinary 45, not counted again) and 4 feature tests. Those 4 cover the feature-enabled screen, owner and admin create/edit/enable/disable/delete, member read-only controls and direct POST/PATCH/DELETE 403 with the saved row unchanged, keyboard focus on Save, sole-member 403, and a second workspace 409 on the same channel. Each role check reads `member.role` and the member count for the active organization id. Display names are not used as role evidence. The Edit control stays available so a member can load the saved prompt; Save, Enable, Disable, and Delete stay disabled.
+
+Seventeen screenshots were written under `test-results/la01a-r2-agents/` and are not committed: `admin-desktop-en-light.png`, plus owner and member, desktop 1280×720 and mobile 390×844, English and Bangla, light and dark. Before each capture the workspace select value and the membership role were checked. The system prompt was scrolled into view and its box sat inside the viewport on those sizes, so the reported last-line clipping is reachable by normal scrolling. No layout change was made. These captures are evidence. They are not visual goldens and are not a pixel-perfect design certification.
+
 ## Not proven
 
 The production incorrect answer was not reproduced. Tests use synthetic workspaces only. A failed media-byte path is unrelated. No production ids, tokens, or customer text are stored here.

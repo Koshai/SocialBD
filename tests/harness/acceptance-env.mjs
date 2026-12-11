@@ -9,6 +9,21 @@ export const SYNTHETIC_OPENAI_KEY = "cs01-synthetic-openai-key";
 
 const mediaRoot = path.resolve("storage/queueora-cs01-media");
 
+export function agentsAcceptanceEnv() {
+  return {
+    ...acceptanceEnv(),
+    NEXT_PUBLIC_AGENTS_ENABLED: "true",
+  };
+}
+
+export function assertAgentsAcceptanceEnv(env) {
+  if (env.NEXT_PUBLIC_AGENTS_ENABLED !== "true") {
+    throw new Error("Live Agent browser acceptance requires NEXT_PUBLIC_AGENTS_ENABLED=true.");
+  }
+  const { NEXT_PUBLIC_AGENTS_ENABLED: _flag, ...ordinary } = env;
+  assertAcceptanceEnv(ordinary);
+}
+
 export function acceptanceEnv() {
   return {
     QUEUEORA_CS01: "1",

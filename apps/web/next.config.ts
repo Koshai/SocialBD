@@ -6,6 +6,7 @@ import type { NextConfig } from "next";
 config({ path: path.resolve(__dirname, "../../.env") });
 
 const nextConfig: NextConfig = {
+  ...(process.env.NEXT_PUBLIC_AGENTS_ENABLED === "true" ? { distDir: ".next-agents" } : {}),
   transpilePackages: ["@socialbd/ui", "@socialbd/db"],
   // Ensure root .env flags are available to the client bundle.
   env: {

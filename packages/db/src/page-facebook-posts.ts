@@ -1,4 +1,4 @@
-import { isBlockedHost } from "./page-website-context";
+import { fetchPinned, isBlockedHost, readResponseBytes } from "./public-fetch";
 
 const GRAPH_VERSION = "v21.0";
 const POST_LIMIT = 10;
@@ -30,6 +30,7 @@ export type PagePostImage = {
   base64: string;
   caption: string;
   publishedAt: string;
+  label: string;
 };
 
 const IMAGE_FIELDS = [
@@ -91,11 +92,22 @@ function publicImageUrl(raw: string) {
 
 async function readImage(
   raw: string,
-  fetchImpl: typeof fetch,
+  fetchImpl: typeof fetch | undefined,
   deadline: number,
 ): Promise<{ mimeType: string; base64: string } | null> {
   let current = publicImageUrl(raw);
   if (!current || Date.now() > deadline) return null;
+  if (!fetchImpl) {
+    try {
+      const pinned = await fetchPinned(current, { maxBytes: MAX_IMAGE_BYTES, deadline });
+      const mimeType = String(pinned.headers["content-type"] ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
+      if (!/^image\/(jpeg|png|webp|gif)$/.test(mimeType)) return null;
+      if (pinned.body.byteLength === 0) return null;
+      return { mimeType, base64: pinned.body.toString("base64") };
+    } catch {
+      return null;
+    }
+  }
   for (let hop = 0; hop < 2; hop += 1) {
     const response = await fetchImpl(current, {
       redirect: "manual",
@@ -111,8 +123,13 @@ async function readImage(
     if (!response.ok) return null;
     const mimeType = (response.headers.get("content-type") ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
     if (!/^image\/(jpeg|png|webp|gif)$/.test(mimeType)) return null;
-    const bytes = Buffer.from(await response.arrayBuffer());
-    if (bytes.byteLength === 0 || bytes.byteLength > MAX_IMAGE_BYTES) return null;
+    let bytes: Buffer;
+    try {
+      bytes = await readResponseBytes(response, MAX_IMAGE_BYTES);
+    } catch {
+      return null;
+    }
+    if (bytes.byteLength === 0) return null;
     return { mimeType, base64: bytes.toString("base64") };
   }
   return null;
@@ -129,17 +146,17 @@ export async function loadFacebookPagePosts(input: {
   if (input.platform !== "facebook" && input.platform !== "facebook_page") {
     return { text: "", images: [] as PagePostImage[] };
   }
-  const fetchImpl = input.fetchImpl ?? fetch;
+  const fetchImpl = input.fetchImpl;
   const deadline = Date.now() + (input.timeoutMs ?? OVERALL_TIMEOUT_MS);
   const url = new URL(`https://graph.facebook.com/${GRAPH_VERSION}/${input.pageId}/published_posts`);
   url.searchParams.set("fields", IMAGE_FIELDS);
   url.searchParams.set("limit", String(POST_LIMIT));
   url.searchParams.set("access_token", input.accessToken);
-  const response = await fetchImpl(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
-  const json = (await response.json()) as { data?: GraphPost[]; error?: { message?: string } };
-  if (!response.ok || json.error) {
-    throw new Error(json.error?.message ?? `Meta post read failed (${response.status}).`);
-  }
+  const payload = fetchImpl
+    ? JSON.parse((await readResponseBytes(await fetchImpl(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) }), 500_000)).toString("utf8"))
+    : JSON.parse((await fetchPinned(url, { maxBytes: 500_000, deadline })).body.toString("utf8"));
+  const json = payload as { data?: GraphPost[]; error?: { message?: string } };
+  if (json.error) throw new Error(json.error.message ?? "Meta post read failed.");
   const selected = selectPagePosts(json.data ?? [], input.question ?? "");
   const images: PagePostImage[] = [];
   const lines: string[] = [];
@@ -147,14 +164,16 @@ export async function loadFacebookPagePosts(input: {
     const caption = post.message?.trim() || "(no caption)";
     const when = post.created_time ?? "unknown time";
     const sources = (post.attachments?.data ?? []).flatMap(imageSources);
-    let imageNote = "No image attachment was retrieved.";
+    const labels: string[] = [];
     for (const source of sources) {
       if (images.length >= MAX_IMAGES) break;
       const image = await readImage(source, fetchImpl, deadline);
       if (!image) continue;
-      images.push({ ...image, caption, publishedAt: when });
-      imageNote = `Image ${images.length} is attached and belongs to this post only.`;
+      const label = `Image ${images.length + 1}`;
+      images.push({ ...image, caption, publishedAt: when, label });
+      labels.push(`${label} belongs to this post only (${when}). Caption: ${caption}`);
     }
+    const imageNote = labels.length ? labels.join("\n") : "No image attachment was retrieved.";
     lines.push(
       [
         `${index + 1}. Published ${when}`,

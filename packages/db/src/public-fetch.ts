@@ -1,0 +1,160 @@
+import dns from "node:dns/promises";
+import http from "node:http";
+import https from "node:https";
+import { isIP } from "node:net";
+
+export function isBlockedHost(hostname: string) {
+  const host = hostname.toLowerCase().replace(/\.+$/, "");
+  if (!host || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local")) {
+    return true;
+  }
+  if (host === "0.0.0.0" || host === "::1" || host === "[::1]") return true;
+  const ipv4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (!ipv4) return false;
+  const octets = ipv4.slice(1).map(Number);
+  if (octets.some((n) => n > 255)) return true;
+  const a = octets[0] ?? 0;
+  const b = octets[1] ?? 0;
+  if (a === 10 || a === 127 || a === 0) return true;
+  if (a === 169 && b === 254) return true;
+  if (a === 172 && b >= 16 && b <= 31) return true;
+  if (a === 192 && b === 168) return true;
+  return false;
+}
+
+export type LookupAddress = { address: string; family: number };
+
+type LookupFn = (hostname: string, options: { all: true; verbatim: true }) => Promise<LookupAddress[]>;
+
+export function isPrivateIp(address: string) {
+  const mapped = address.toLowerCase().replace(/^::ffff:/, "");
+  if (mapped.includes(":")) {
+    const v6 = mapped;
+    if (v6 === "::" || v6 === "::1") return true;
+    if (v6.startsWith("fe80:") || v6.startsWith("fc") || v6.startsWith("fd")) return true;
+    return false;
+  }
+  const parts = mapped.split(".").map(Number);
+  if (parts.length !== 4 || parts.some((part) => Number.isNaN(part) || part > 255)) return true;
+  const [a, b] = parts;
+  if (a === 10 || a === 127 || a === 0) return true;
+  if (a === 169 && b === 254) return true;
+  if (a === 172 && b !== undefined && b >= 16 && b <= 31) return true;
+  if (a === 192 && b === 168) return true;
+  if (a === 100 && b !== undefined && b >= 64 && b <= 127) return true;
+  return false;
+}
+
+export async function resolvePublicAddress(hostname: string, lookupImpl?: LookupFn) {
+  const host = hostname.toLowerCase().replace(/\.+$/, "");
+  if (!host || isBlockedHost(host)) throw new Error("Blocked host.");
+  if (isIP(host)) {
+    if (isPrivateIp(host)) throw new Error("Private network address.");
+    return { address: host, family: host.includes(":") ? 6 : 4 };
+  }
+  const lookup = lookupImpl ?? ((name, options) => dns.lookup(name, options));
+  const records = await lookup(host, { all: true, verbatim: true });
+  if (!records.length) throw new Error("DNS lookup failed.");
+  for (const record of records) {
+    if (isPrivateIp(record.address)) throw new Error("Private network address.");
+  }
+  const chosen = records[0];
+  if (!chosen) throw new Error("DNS lookup failed.");
+  return chosen;
+}
+
+export async function readResponseBytes(response: Response, maxBytes: number) {
+  const reader = response.body?.getReader();
+  if (!reader) {
+    const buffered = Buffer.from(await response.arrayBuffer());
+    if (buffered.byteLength > maxBytes) throw new Error("Response exceeded byte limit.");
+    return buffered;
+  }
+  const chunks: Buffer[] = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel();
+      throw new Error("Response exceeded byte limit.");
+    }
+    chunks.push(Buffer.from(value));
+  }
+  return Buffer.concat(chunks);
+}
+
+type PinnedRequest = {
+  statusCode?: number;
+  headers: http.IncomingHttpHeaders;
+  stream: AsyncIterable<Buffer>;
+};
+
+export async function fetchPinned(
+  start: URL,
+  input: {
+    maxBytes: number;
+    deadline: number;
+    headers?: Record<string, string>;
+    lookupImpl?: LookupFn;
+    requestImpl?: (options: https.RequestOptions) => PinnedRequest;
+  },
+) {
+  let current = new URL(start);
+  for (let hop = 0; hop < 3; hop += 1) {
+    if (Date.now() > input.deadline) throw new Error("Retrieval timed out.");
+    const target = await resolvePublicAddress(current.hostname, input.lookupImpl);
+    const options: https.RequestOptions = {
+      protocol: current.protocol,
+      host: target.address,
+      servername: current.hostname,
+      family: target.family,
+      method: "GET",
+      path: `${current.pathname}${current.search}`,
+      headers: { ...input.headers, host: current.host },
+      timeout: Math.max(1, input.deadline - Date.now()),
+    };
+    const response = input.requestImpl
+      ? input.requestImpl(options)
+      : await nodeRequest(options);
+    const status = response.statusCode ?? 0;
+    if (status >= 300 && status < 400) {
+      const location = response.headers.location;
+      const redirect = Array.isArray(location) ? location[0] : location;
+      if (!redirect) throw new Error("Redirect was not usable.");
+      current = new URL(redirect, current);
+      continue;
+    }
+    if (status < 200 || status >= 300) throw new Error(`Fetch failed (${status}).`);
+    const body = await readIterable(response.stream, input.maxBytes);
+    return { url: current, status, headers: response.headers, body };
+  }
+  throw new Error("Redirect was not usable.");
+}
+
+function nodeRequest(options: https.RequestOptions) {
+  const lib = options.protocol === "http:" ? http : https;
+  return new Promise<PinnedRequest>((resolve, reject) => {
+    const req = lib.request(options, (response) => {
+      resolve({ statusCode: response.statusCode, headers: response.headers, stream: response });
+    });
+    req.on("error", reject);
+    req.on("timeout", () => {
+      req.destroy(new Error("Retrieval timed out."));
+    });
+    req.end();
+  });
+}
+
+async function readIterable(stream: AsyncIterable<Buffer>, maxBytes: number) {
+  const chunks: Buffer[] = [];
+  let total = 0;
+  for await (const chunk of stream) {
+    const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    total += bytes.byteLength;
+    if (total > maxBytes) throw new Error("Response exceeded byte limit.");
+    chunks.push(bytes);
+  }
+  return Buffer.concat(chunks);
+}

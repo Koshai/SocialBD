@@ -129,7 +129,7 @@ export async function processMetaInboxJob(eventId: string) {
   }
 
   let postContext = "";
-  let postImages: Array<{ mimeType: string; base64: string }> = [];
+  let postImages: Array<{ mimeType: string; base64: string; caption?: string; publishedAt?: string; label?: string }> = [];
   try {
     const loaded = await loadPublishedPostContext({
       organizationId: account.organizationId,
@@ -156,6 +156,9 @@ export async function processMetaInboxJob(eventId: string) {
     const graphImages = facebook.images.map((image) => ({
       mimeType: image.mimeType,
       base64: image.base64,
+      caption: image.caption,
+      publishedAt: image.publishedAt,
+      label: image.label,
     }));
     postImages = [...graphImages, ...postImages].slice(0, MAX_POST_IMAGES);
   } catch (error) {

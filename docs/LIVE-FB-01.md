@@ -12,4 +12,30 @@ Live provider validation was not run. Confirming the connected Page token can re
 
 Regression on this branch: unit/component/visual utility 54 passed and 1 Windows file-symlink skip, integration 33, typecheck 0, ordinary build `1UTzOnKVTWQbdJO_mUjpz`, E2E 45, visual 45, defects 7 passed and 1 failed (R23), security 5, agents build `yw0alufIJWUlYAbC69lFV`, agents Playwright 8 passed. Ordinary total 177. Combined non-duplicated total 181. The previous accepted 175 did not include these six context tests. Injected env 0. Teardown 0. Frozen install reused the lockfile.
 
-Remaining limits: application-level channel locking, direct SQL bypass, the validation-to-provider race, and LA-01B are unchanged. R23, R24, R25, and the dependency gates remain open. This is not production live acceptance, accessibility certification, or pixel-perfect design certification.
+## LIVE-FB-01-R1
+
+DNS answers are checked before a connection. A private or mixed address is rejected, and the socket uses the validated public address. Redirects are resolved again. HTML, Graph JSON, and images stop when their byte limit is reached during the read. Each attached image is labeled with its caption, publication time, and post. Page selection skips image and asset URLs and common question words such as "latest" and "post". Service lines from the page, including mobile application development, stay in the reference.
+
+Preview only, from `apps/worker`, with the Page id, Page token, and saved prompt file set in the private shell. Do not paste those values into chat. The command does not start the worker, send Messenger messages, post comments, or write data.
+
+```powershell
+cd apps/worker
+$env:LIVE_FB01_PAGE_ID = "<page id from the existing server configuration>"
+$env:LIVE_FB01_PAGE_TOKEN = "<existing page token>"
+$env:LIVE_FB01_PROMPT_FILE = "<path to the saved agent instructions>"
+pnpm live-fb01:preview -- --retrieve
+```
+
+`--retrieve` prints website text, post dates, permalinks, image count, and retrieval time. It does not call OpenAI.
+
+Paid previews of the nine Messenger questions require a separate explicit run. There are no retries. `OPENAI_API_KEY` and `OPENAI_MODEL` are read from the existing `.env` and are not printed.
+
+```powershell
+pnpm live-fb01:preview -- --generate
+```
+
+A public read of https://octeradigital.com/ showed mobile application development, a UX/UI course, Mirpur 1 Dhaka 1216, two phone numbers, and two email addresses. That snapshot did not contain operating hours or a price. AutoCAD Structural Detailing was not in the static homepage HTML. Confirm the three courses and AutoCAD with `--retrieve` before `--generate`.
+
+Remaining limits: application-level channel locking, direct SQL bypass, the validation-to-provider race, and LA-01B are unchanged. R23, R24, R25, and the dependency gates remain open. This is not production live acceptance, accessibility certification, or pixel-perfect design certification. No paid preview was run in this correction.
+
+R1 regression: unit/component 58 passed and 1 Windows file-symlink skip, integration 33, typecheck 0, ordinary build `d9lYxc_zw43wn9mavItY5`, E2E 45, visual 45, ordinary total 181, security 5, defects 7 passed and 1 failed (R23), agents build `KMWU1pmjym18HylTDx2iq`, agents Playwright 8 passed. Combined non-duplicated total 185. The four added context tests are the difference from 181. Teardown 0.

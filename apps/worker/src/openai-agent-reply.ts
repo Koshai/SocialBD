@@ -7,7 +7,13 @@ type AgentReplyInput = {
   eventType: string;
   websiteContext?: string;
   postContext?: string;
-  postImages?: Array<{ mimeType: string; base64: string }>;
+  postImages?: Array<{
+    mimeType: string;
+    base64: string;
+    caption?: string;
+    publishedAt?: string;
+    label?: string;
+  }>;
 };
 
 function getOpenAiConfig() {
@@ -78,10 +84,16 @@ Reply with the message text only — no quotes or labels.`,
         role: "user",
         content: [
           { type: "text", text: input.incomingText },
-          ...(input.postImages ?? []).map((image) => ({
-            type: "image_url" as const,
-            image_url: { url: `data:${image.mimeType};base64,${image.base64}` },
-          })),
+          ...(input.postImages ?? []).flatMap((image) => [
+            {
+              type: "text" as const,
+              text: `${image.label ?? "Image"} belongs to the post published ${image.publishedAt ?? "unknown time"}. Caption: ${image.caption ?? "(no caption)"}`,
+            },
+            {
+              type: "image_url" as const,
+              image_url: { url: `data:${image.mimeType};base64,${image.base64}` },
+            },
+          ]),
         ],
       },
     ],
@@ -103,6 +115,7 @@ export async function generateAgentReply(input: AgentReplyInput) {
 
   const json = (await response.json()) as {
     error?: { message?: string };
+    usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
     choices?: Array<{ message?: { content?: string } }>;
   };
 
@@ -116,4 +129,26 @@ export async function generateAgentReply(input: AgentReplyInput) {
   }
 
   return content.slice(0, 1900);
+}
+
+export async function previewAgentReply(input: AgentReplyInput) {
+  const { apiKey, model } = getOpenAiConfig();
+  const requestBody = buildAgentReplyRequest(input, model);
+  const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(requestBody),
+  });
+  const json = (await response.json()) as {
+    error?: { message?: string };
+    usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
+    choices?: Array<{ message?: { content?: string } }>;
+  };
+  if (!response.ok) throw new Error(json.error?.message ?? `OpenAI request failed (${response.status}).`);
+  const content = json.choices?.[0]?.message?.content?.trim();
+  if (!content) throw new Error("OpenAI returned an empty agent reply.");
+  return { text: content.slice(0, 1900), model, usage: json.usage ?? {} };
 }

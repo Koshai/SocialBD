@@ -1,3 +1,5 @@
+import { fetchPinned, isBlockedHost, readResponseBytes } from "./public-fetch";
+
 const GRAPH_VERSION = "v21.0";
 const MAX_URLS = 3;
 const MAX_HTML_BYTES = 200_000;
@@ -19,25 +21,6 @@ export type AllowedPageWebsite = {
   url: string;
   host: string;
 };
-
-export function isBlockedHost(hostname: string) {
-  const host = hostname.toLowerCase().replace(/\.+$/, "");
-  if (!host || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local")) {
-    return true;
-  }
-  if (host === "0.0.0.0" || host === "::1" || host === "[::1]") return true;
-  const ipv4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
-  if (!ipv4) return false;
-  const octets = ipv4.slice(1).map(Number);
-  if (octets.some((n) => n > 255)) return true;
-  const a = octets[0] ?? 0;
-  const b = octets[1] ?? 0;
-  if (a === 10 || a === 127 || a === 0) return true;
-  if (a === 169 && b === 254) return true;
-  if (a === 172 && b >= 16 && b <= 31) return true;
-  if (a === 192 && b === 168) return true;
-  return false;
-}
 
 function normalizeHttpUrl(raw: string): AllowedPageWebsite | null {
   const trimmed = raw.trim().replace(/[),.;]+$/, "");
@@ -86,18 +69,18 @@ async function graphGetProfile(
   pageId: string,
   accessToken: string,
   platform: string,
-  fetchImpl: typeof fetch,
+  fetchImpl: typeof fetch | undefined,
 ): Promise<PageProfile> {
   const fields =
     platform === "instagram" ? "biography,website" : "about,description,website";
   const url = new URL(`https://graph.facebook.com/${GRAPH_VERSION}/${pageId}`);
   url.searchParams.set("fields", fields);
   url.searchParams.set("access_token", accessToken);
-  const response = await fetchImpl(url);
-  const json = (await response.json()) as PageProfile & { error?: { message?: string } };
-  if (!response.ok || json.error) {
-    throw new Error(json.error?.message ?? `Meta profile read failed (${response.status}).`);
-  }
+  const payload = fetchImpl
+    ? JSON.parse((await readResponseBytes(await fetchImpl(url), 200_000)).toString("utf8"))
+    : JSON.parse((await fetchPinned(url, { maxBytes: 200_000, deadline: Date.now() + FETCH_TIMEOUT_MS })).body.toString("utf8"));
+  const json = payload as PageProfile & { error?: { message?: string } };
+  if (json.error) throw new Error(json.error.message ?? "Meta profile read failed.");
   return json;
 }
 
@@ -120,11 +103,22 @@ export function htmlToReadable(html: string) {
     .trim();
 }
 
+const STOP_WORDS = new Set([
+  "what", "your", "the", "and", "how", "much", "are", "you", "offer", "latest",
+  "facebook", "post", "where", "when", "this", "that", "with", "from", "for", "can", "does",
+]);
+
 function questionTokens(question: string) {
   return question
     .toLowerCase()
     .split(/[^\p{L}\p{N}]+/u)
-    .filter((token) => token.length > 2);
+    .filter((token) => token.length > 2 && !STOP_WORDS.has(token));
+}
+
+function isAssetLink(url: URL) {
+  const path = url.pathname.toLowerCase();
+  return /\.(png|jpe?g|gif|webp|svg|css|js|pdf|zip|mp4|ico|woff2?)$/.test(path)
+    || /\/(images|img|assets|static|wp-content|uploads)(\/|$)/.test(path);
 }
 
 function isContactLine(line: string) {
@@ -165,7 +159,7 @@ export function rankInternalLinks(html: string, base: URL, question: string) {
     }
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") continue;
     if (parsed.hostname.toLowerCase() !== base.hostname.toLowerCase()) continue;
-    if (isBlockedHost(parsed.hostname)) continue;
+    if (isBlockedHost(parsed.hostname) || isAssetLink(parsed)) continue;
     parsed.hash = "";
     const key = parsed.toString();
     if (seen.has(key) || key === base.toString()) continue;
@@ -191,7 +185,7 @@ type FetchedPage = { url: string; html: string };
 async function fetchPublicPage(
   startUrl: string,
   expectedHost: string,
-  fetchImpl: typeof fetch,
+  fetchImpl: typeof fetch | undefined,
   deadline: number,
 ): Promise<FetchedPage> {
   let current = new URL(startUrl);
@@ -200,9 +194,20 @@ async function fetchPublicPage(
     if (isBlockedHost(current.hostname) || current.hostname.toLowerCase() !== expectedHost) {
       throw new Error("Redirect left the page website.");
     }
+    if (!fetchImpl) {
+      const pinned = await fetchPinned(current, {
+        maxBytes: MAX_HTML_BYTES,
+        deadline,
+        headers: { accept: "text/html,text/plain" },
+      });
+      const contentType = String(pinned.headers["content-type"] ?? "");
+      if (!/text\/html|text\/plain/i.test(contentType)) throw new Error("Website did not return text.");
+      if (pinned.url.hostname.toLowerCase() !== expectedHost) throw new Error("Redirect left the page website.");
+      return { url: pinned.url.toString(), html: pinned.body.toString("utf8") };
+    }
     const response = await fetchImpl(current, {
       redirect: "manual",
-      signal: AbortSignal.timeout(Math.min(FETCH_TIMEOUT_MS, deadline - Date.now())),
+      signal: AbortSignal.timeout(Math.min(FETCH_TIMEOUT_MS, Math.max(1, deadline - Date.now()))),
       headers: { Accept: "text/html,text/plain" },
     });
     if (response.status >= 300 && response.status < 400) {
@@ -214,7 +219,7 @@ async function fetchPublicPage(
     if (!response.ok) throw new Error(`Website fetch failed (${response.status}).`);
     const contentType = response.headers.get("content-type") ?? "";
     if (!/text\/html|text\/plain/i.test(contentType)) throw new Error("Website did not return text.");
-    const html = (await response.text()).slice(0, MAX_HTML_BYTES);
+    const html = (await readResponseBytes(response, MAX_HTML_BYTES)).toString("utf8");
     return { url: current.toString(), html };
   }
   throw new Error("Website redirect was not usable.");
@@ -255,7 +260,7 @@ export async function loadPromotedWebsiteContext(input: {
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
 }) {
-  const fetchImpl = input.fetchImpl ?? fetch;
+  const fetchImpl = input.fetchImpl;
   const question = input.question ?? "";
   const profile = await graphGetProfile(
     input.providerAccountId,

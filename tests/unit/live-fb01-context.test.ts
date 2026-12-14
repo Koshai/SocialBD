@@ -9,11 +9,13 @@ import {
   loadFacebookPagePosts,
   selectPagePosts,
 } from "../../packages/db/src/page-facebook-posts";
+import { fetchPinned, readResponseBytes, resolvePublicAddress } from "../../packages/db/src/public-fetch";
+import { rankInternalLinks } from "../../packages/db/src/page-website-context";
 
 const FILLER = `${"UX/UI design studio ".repeat(400)}`;
-const HOME = `<a href="/training">Training courses</a><a href="/contact">Contact</a><a href="https://evil.test/steal">Elsewhere</a>
+const HOME = `<a href="/training">Training courses</a><a href="/contact">Contact</a><a href="/images/logo.png">logo</a><a href="/wp-content/uploads/a.jpg">file</a><a href="/latest">latest</a><a href="https://evil.test/steal">Elsewhere</a>
 <h1>Services</h1><p>${FILLER}</p>
-<p>Services: web design, social media, and brand identity retainers.</p>
+<p>Services: web design, social media, brand identity retainers, and mobile application development.</p>
 <p>Custom website pricing is quoted after a short brief. No public price list.</p>
 <p>Address: 12 Gulshan Avenue, Dhaka. Phone: +880 1700 000111</p>`;
 const TRAINING = `<h1>Training courses</h1><p>Courses: UX/UI, Digital Marketing, and WordPress.</p>
@@ -109,7 +111,13 @@ async function referenceFor(question: string) {
       eventType: "messenger",
       websiteContext,
       postContext: posts.text,
-      postImages: posts.images.map((image) => ({ mimeType: image.mimeType, base64: image.base64 })),
+      postImages: posts.images.map((image) => ({
+        mimeType: image.mimeType,
+        base64: image.base64,
+        caption: image.caption,
+        publishedAt: image.publishedAt,
+        label: image.label,
+      })),
     },
     "gpt-4o-mini",
   );
@@ -120,7 +128,9 @@ async function referenceFor(question: string) {
 describe("LIVE-FB-01 retrieved reply context", () => {
   it("answers the nine production questions from retrieved context", async () => {
     const services = await referenceFor("What services do you offer?");
+    expect(services.websiteContext).toContain("mobile application development");
     expect(services.websiteContext).toContain("brand identity retainers");
+    expect(services.seen.some((url) => url.includes("/images/") || url.includes("/wp-content/"))).toBe(false);
     expect(services.websiteContext).toContain("web design");
     expect(services.seen.some((url) => url.includes("evil.test"))).toBe(false);
 
@@ -154,6 +164,8 @@ describe("LIVE-FB-01 retrieved reply context", () => {
     if (!Array.isArray(user)) return;
     expect(user.some((part) => part.type === "image_url" && part.image_url.url.startsWith("data:image/png;base64,"))).toBe(true);
     expect(image.system).toContain("Do not assume an older offer is still active");
+    const labeled = Array.isArray(user) ? user : [];
+    expect(labeled.some((part) => part.type === "text" && String(part.text).includes("See the graphic") && String(part.text).includes("2026-03-02"))).toBe(true);
 
     const hours = await referenceFor("What are your business hours?");
     expect(hours.websiteContext).not.toContain("9 AM");
@@ -266,5 +278,104 @@ describe("LIVE-FB-01 retrieved reply context", () => {
         fetchImpl: (async () => new Response(JSON.stringify({ error: { message: "permissions" } }), { status: 400 })) as typeof fetch,
       }),
     ).rejects.toThrow(/permissions/);
+  });
+
+  it("skips asset URLs and question stop words when choosing pages", () => {
+    const links = rankInternalLinks(
+      `<a href="/images/logo.png">logo</a><a href="/wp-content/uploads/a.jpg">file</a><a href="/latest">latest</a><a href="/training">Training</a>`,
+      new URL("https://example.test/"),
+      "What is your latest facebook post?",
+    );
+    expect(links).toEqual(["https://example.test/training"]);
+  });
+
+  it("labels each attached image with its own post", async () => {
+    const result = await loadFacebookPagePosts({
+      pageId: "page-1",
+      accessToken: "token",
+      platform: "facebook_page",
+      question: "caption",
+      fetchImpl: (async (input) => {
+        const href = hrefOf(input);
+        if (href.includes("/published_posts")) {
+          return new Response(JSON.stringify({
+            data: [
+              {
+                message: "Older caption",
+                created_time: "2026-01-01T00:00:00+0000",
+                attachments: { data: [{ media: { image: { src: "https://cdn.example.test/old.png" } } }] },
+              },
+              {
+                message: "Newer caption",
+                created_time: "2026-04-01T00:00:00+0000",
+                attachments: { data: [{ media: { image: { src: "https://cdn.example.test/new.png" } } }] },
+              },
+            ],
+          }), { status: 200, headers: { "content-type": "application/json" } });
+        }
+        return new Response(Buffer.from(href.includes("new") ? "new-image" : "old-image"), {
+          status: 200,
+          headers: { "content-type": "image/png" },
+        });
+      }) as typeof fetch,
+    });
+    expect(result.images.map((image) => image.caption)).toEqual(["Newer caption", "Older caption"]);
+    expect(result.text).toContain("Image 1 belongs to this post only (2026-04-01T00:00:00+0000). Caption: Newer caption");
+    expect(result.text).toContain("Image 2 belongs to this post only (2026-01-01T00:00:00+0000). Caption: Older caption");
+    const request = buildAgentReplyRequest({
+      systemPrompt: "assistant",
+      language: "en",
+      tone: "warm",
+      incomingText: "caption",
+      channelName: "Example",
+      eventType: "messenger",
+      postContext: result.text,
+      postImages: result.images,
+    }, "gpt-4o-mini");
+    const parts = request.messages[1]?.content;
+    expect(Array.isArray(parts)).toBe(true);
+    if (!Array.isArray(parts)) return;
+    const texts = parts.filter((part) => part.type === "text").map((part) => part.text);
+    expect(texts.some((text) => text.includes("Newer caption") && text.includes("2026-04-01"))).toBe(true);
+    expect(texts.some((text) => text.includes("Older caption") && text.includes("2026-01-01"))).toBe(true);
+  });
+
+  it("rejects private DNS answers and stops a redirect before connecting", async () => {
+    await expect(resolvePublicAddress("example.test", async () => [{ address: "127.0.0.1", family: 4 }])).rejects.toThrow(/Private/);
+    await expect(resolvePublicAddress("example.test", async () => [
+      { address: "93.184.216.34", family: 4 },
+      { address: "10.0.0.8", family: 4 },
+    ])).rejects.toThrow(/Private/);
+
+    let connections = 0;
+    await expect(fetchPinned(new URL("https://example.test/"), {
+      maxBytes: 100,
+      deadline: Date.now() + 5_000,
+      lookupImpl: async (host) => host === "internal.test"
+        ? [{ address: "10.1.1.1", family: 4 }]
+        : [{ address: "93.184.216.34", family: 4 }],
+      requestImpl: (options) => {
+        connections += 1;
+        expect(options.host).toBe("93.184.216.34");
+        expect(options.servername).toBe("example.test");
+        return {
+          statusCode: 302,
+          headers: { location: "https://internal.test/secret" },
+          stream: (async function* empty() { /* unused */ })(),
+        };
+      },
+    })).rejects.toThrow(/Private/);
+    expect(connections).toBe(1);
+  });
+
+  it("stops reading once the byte limit is passed", async () => {
+    const stream = new ReadableStream({
+      pull(controller) {
+        controller.enqueue(new Uint8Array(40));
+        controller.enqueue(new Uint8Array(40));
+        controller.close();
+      },
+    });
+    await expect(readResponseBytes(new Response(stream), 50)).rejects.toThrow(/byte limit/);
   });
 });

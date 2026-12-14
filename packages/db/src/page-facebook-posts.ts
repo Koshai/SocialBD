@@ -49,7 +49,14 @@ function questionTokens(question: string) {
     .filter((token) => token.length > 2);
 }
 
+function isVideoAttachment(attachment: GraphAttachment) {
+  const kind = `${attachment.media_type ?? ""} ${attachment.type ?? ""}`.toLowerCase();
+  return kind.includes("video") || kind.includes("reel");
+}
+
+/** Photo graphics only. Reel and video thumbnails are not promotional images. */
 function imageSources(attachment: GraphAttachment): string[] {
+  if (isVideoAttachment(attachment)) return [];
   const sources: string[] = [];
   const src = attachment.media?.image?.src;
   if (src) sources.push(src);
@@ -57,6 +64,10 @@ function imageSources(attachment: GraphAttachment): string[] {
     sources.push(...imageSources(child));
   }
   return sources;
+}
+
+function captionStatesOffer(message: string | undefined) {
+  return /(?:bdt|taka|৳|\$)\s*\d|\d[\d,]*\s*(?:bdt|taka)/i.test(message ?? "");
 }
 
 export function selectPagePosts(posts: GraphPost[], question: string) {
@@ -73,9 +84,12 @@ export function selectPagePosts(posts: GraphPost[], question: string) {
   if (!latest) return [];
   if (intent.latest && !intent.visual) return [latest.post];
   if (intent.visual) {
-    const withImages = dated.filter((item) => (item.post.attachments?.data?.length ?? 0) > 0);
-    const pool = withImages.length > 0 ? withImages : dated;
-    return pool.slice(0, 2).map((item) => item.post);
+    const stated = dated.filter((item) => captionStatesOffer(item.post.message));
+    if (stated[0]) return [stated[0].post];
+    const graphics = dated.filter((item) =>
+      (item.post.attachments?.data ?? []).some((attachment) => imageSources(attachment).length > 0),
+    );
+    return graphics[0] ? [graphics[0].post] : [];
   }
   const relevant = dated.filter((item) => {
     const caption = item.post.message?.toLowerCase() ?? "";
@@ -186,7 +200,8 @@ export async function loadFacebookPagePosts(input: {
   if (json.error) throw new Error(json.error.message ?? "Meta post read failed.");
   const question = input.question ?? "";
   const selected = selectPagePosts(json.data ?? [], question);
-  const includeImages = questionNeedsImage(question);
+  const includeImages = questionNeedsImage(question)
+    && selected.some((post) => !captionStatesOffer(post.message));
   const images: PagePostImage[] = [];
   const lines: string[] = [];
   for (const [index, post] of selected.entries()) {

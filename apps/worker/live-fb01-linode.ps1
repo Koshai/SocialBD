@@ -1,7 +1,9 @@
 param(
   [Parameter(Mandatory = $true)]
   [ValidateSet("retrieve", "generate")]
-  [string]$Mode
+  [string]$Mode,
+  [Parameter(ValueFromRemainingArguments = $true)]
+  [string[]]$Rest
 )
 
 $ErrorActionPreference = "Stop"
@@ -14,7 +16,7 @@ Copy-Item -LiteralPath $env:LIVE_FB01_PROMPT_FILE -Destination $tempPrompt
 $savedPrompt = $env:LIVE_FB01_PROMPT_FILE
 $env:LIVE_FB01_PROMPT_FILE = $tempPrompt
 try {
-  pnpm live-fb01:preview -- "--$Mode"
+  pnpm live-fb01:preview -- "--$Mode" @Rest
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 } finally {
   $env:LIVE_FB01_PROMPT_FILE = $savedPrompt

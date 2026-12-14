@@ -35,7 +35,8 @@ const ACCURACY_RULES = `Accuracy rules:
 - If retrieved sources conflict, say they differ and do not pick one as certain.
 - If a price belongs to a bundle that includes a website, do not present it as the standalone cost of custom website development.
 - When asked for the latest post, name that post and include its permalink when one was retrieved.
-- For a promotional image, use only details visible in that image or its caption and date. If the date is missing or not current, do not confirm the offer is still active.
+- For a promotional image, use only details visible in that image or its caption and date. If the caption already states the offer, answer from the caption and do not claim those details were read from the image. A reel or video preview is not the promotional graphic. If the date is missing or not current, do not confirm the offer is still active.
+- For a training question, list every distinct course or training title in the retrieved sections.
 - Do not present an expired or undated promotion as a confirmed active offer.
 - Reply naturally and concisely in the customer's language when it is English or Bangla.`;
 

@@ -49,6 +49,16 @@ async function main() {
   const generate = process.argv.includes("--generate");
   const retrieve = process.argv.includes("--retrieve");
   if (generate === retrieve) fail("Pass exactly one of --retrieve or --generate.");
+  const only: string[] = [];
+  for (let index = 0; index < process.argv.length; index += 1) {
+    if (process.argv[index] === "--only") {
+      const value = process.argv[index + 1]?.trim();
+      if (!value) fail("--only needs the exact question text.");
+      only.push(value);
+    }
+  }
+  const questions = only.length > 0 ? QUESTIONS.filter((question) => only.includes(question)) : QUESTIONS;
+  if (questions.length === 0) fail("--only did not match one of the nine questions.");
   const pageId = process.env.LIVE_FB01_PAGE_ID?.trim();
   const token = process.env.LIVE_FB01_PAGE_TOKEN?.trim();
   const promptFile = process.env.LIVE_FB01_PROMPT_FILE?.trim();
@@ -61,7 +71,7 @@ async function main() {
   const tone = process.env.LIVE_FB01_TONE?.trim() || "warm";
   process.env.LIVE_FB01_PAGE_TOKEN = token;
 
-  for (const question of QUESTIONS) {
+  for (const question of questions) {
     const started = Date.now();
     const websiteContext = await loadPromotedWebsiteContext({
       providerAccountId: pageId,

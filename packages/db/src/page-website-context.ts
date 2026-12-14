@@ -144,10 +144,21 @@ export function selectPageText(text: string, question: string) {
     seen.add(line);
     chosen.push(line);
   };
+  let keepAfterCourseHeading = 0;
   for (const line of unique) {
-    if (line.startsWith("Heading:") || isContactLine(line)) push(line);
+    if (line.startsWith("Heading:")) {
+      push(line);
+      keepAfterCourseHeading = intent.courses && /course|training|class|workshop|academy|কোর্স|ট্রেনিং/i.test(line) ? 8 : 0;
+      continue;
+    }
+    if (keepAfterCourseHeading > 0) {
+      push(line);
+      keepAfterCourseHeading -= 1;
+      continue;
+    }
+    if (isContactLine(line)) push(line);
     else if (intent.services && /develop|design|market|solution|service|সার্ভিস|অ্যাপ/i.test(line)) push(line);
-    else if (intent.courses && /course|training|কোর্স|ট্রেনিং/i.test(line)) push(line);
+    else if (intent.courses && /course|training|class|workshop|academy|কোর্স|ট্রেনিং/i.test(line)) push(line);
     else if (intent.pricing && /price|pricing|cost|quote|fee|charge|bdt|taka|৳|\$/i.test(line)) push(line);
     else if (tokens.some((token) => line.toLowerCase().includes(token))) push(line);
   }

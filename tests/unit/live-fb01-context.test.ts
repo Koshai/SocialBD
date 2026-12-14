@@ -331,9 +331,9 @@ describe("LIVE-FB-01 retrieved reply context", () => {
         });
       }) as typeof fetch,
     });
-    expect(result.images.map((image) => image.caption)).toEqual(["Newer caption", "Older caption"]);
+    expect(result.images.map((image) => image.caption)).toEqual(["Newer caption"]);
     expect(result.text).toContain("Image 1 belongs to this post only (2026-04-01T00:00:00+0000). Caption: Newer caption");
-    expect(result.text).toContain("Image 2 belongs to this post only (2026-01-01T00:00:00+0000). Caption: Older caption");
+    expect(result.text).not.toContain("Older caption");
     const request = buildAgentReplyRequest({
       systemPrompt: "assistant",
       language: "en",
@@ -349,7 +349,117 @@ describe("LIVE-FB-01 retrieved reply context", () => {
     if (!Array.isArray(parts)) return;
     const texts = parts.filter((part) => part.type === "text").map((part) => part.text);
     expect(texts.some((text) => text.includes("Newer caption") && text.includes("2026-04-01"))).toBe(true);
-    expect(texts.some((text) => text.includes("Older caption") && text.includes("2026-01-01"))).toBe(true);
+  });
+
+  it("prefers a priced promotional caption over a newer reel and keeps course titles across pages", async () => {
+    const posts = await loadFacebookPagePosts({
+      pageId: "page-1",
+      accessToken: "token",
+      platform: "facebook_page",
+      question: "What is the offer in your latest promotional image?",
+      fetchImpl: (async (input) => {
+        const href = hrefOf(input);
+        if (!href.includes("/published_posts")) throw new Error(href);
+        return new Response(JSON.stringify({
+          data: [
+            {
+              message: "Octera All Spark announcement",
+              created_time: "2026-12-14T13:15:44+0000",
+              permalink_url: "https://www.facebook.com/example/posts/reel",
+              attachments: { data: [{ media_type: "video", type: "video_inline", media: { image: { src: "https://cdn.example.test/reel.jpg" } } }] },
+            },
+            {
+              message: "Standard: BDT 30000\nBusiness: BDT 50000\nEnterprise: contact for price",
+              created_time: "2026-12-14T13:03:00+0000",
+              permalink_url: "https://www.facebook.com/example/posts/offer",
+              attachments: { data: [{ media_type: "photo", media: { image: { src: "https://cdn.example.test/offer.png" } } }] },
+            },
+          ],
+        }), { status: 200, headers: { "content-type": "application/json" } });
+      }) as typeof fetch,
+    });
+    expect(posts.text).toContain("BDT 30000");
+    expect(posts.text).toContain("BDT 50000");
+    expect(posts.text).not.toContain("All Spark");
+    expect(posts.images).toEqual([]);
+    const priced = JSON.stringify(buildAgentReplyRequest({
+      systemPrompt: "assistant",
+      language: "en",
+      tone: "warm",
+      incomingText: "What is the offer in your latest promotional image?",
+      channelName: "Example",
+      eventType: "messenger",
+      postContext: posts.text,
+      postImages: posts.images,
+    }, "gpt-4o-mini"));
+    expect(priced).not.toContain("image_url");
+    expect(priced).toContain("do not claim those details were read from the image");
+
+    const graphicOnly = await loadFacebookPagePosts({
+      pageId: "page-1",
+      accessToken: "token",
+      platform: "facebook_page",
+      question: "What is the offer in your latest promotional image?",
+      fetchImpl: (async (input) => {
+        const href = hrefOf(input);
+        if (href.includes("/published_posts")) {
+          return new Response(JSON.stringify({
+            data: [
+              {
+                message: "Announcement reel",
+                created_time: "2026-12-14T13:15:44+0000",
+                attachments: { data: [{ media_type: "video", type: "reel", media: { image: { src: "https://cdn.example.test/reel.jpg" } } }] },
+              },
+              {
+                message: "See the graphic",
+                created_time: "2026-12-14T13:03:00+0000",
+                attachments: { data: [{ media_type: "photo", media: { image: { src: "https://cdn.example.test/graphic.png" } } }] },
+              },
+            ],
+          }), { status: 200, headers: { "content-type": "application/json" } });
+        }
+        expect(href).toContain("graphic.png");
+        return new Response(Buffer.from("only-graphic"), { status: 200, headers: { "content-type": "image/png" } });
+      }) as typeof fetch,
+    });
+    expect(graphicOnly.images).toHaveLength(1);
+    expect(graphicOnly.images[0]?.caption).toBe("See the graphic");
+    expect(graphicOnly.text).not.toContain("Announcement reel");
+    const withImage = JSON.stringify(buildAgentReplyRequest({
+      systemPrompt: "assistant",
+      language: "en",
+      tone: "warm",
+      incomingText: "What is the offer in your latest promotional image?",
+      channelName: "Example",
+      eventType: "messenger",
+      postContext: graphicOnly.text,
+      postImages: graphicOnly.images,
+    }, "gpt-4o-mini"));
+    expect(withImage).toContain("\"detail\":\"high\"");
+    expect(withImage.length).toBeGreaterThan(priced.length);
+
+    const filler = "Service overview ".repeat(500);
+    const website = await loadPromotedWebsiteContext({
+      providerAccountId: "page-1",
+      accessToken: "token",
+      platform: "facebook_page",
+      question: "What training courses do you offer?",
+      fetchImpl: (async (input) => {
+        const href = hrefOf(input);
+        if (href.includes("graph.facebook.com")) {
+          return new Response(JSON.stringify({ website: "https://example.test" }), { status: 200, headers: { "content-type": "application/json" } });
+        }
+        if (href.includes("/training")) {
+          return new Response("<h1>Training courses</h1><p>UX/UI Zero to Hero</p>", { status: 200, headers: { "content-type": "text/html" } });
+        }
+        return new Response(`<a href="/training">Training</a><h1>Services</h1><p>${filler}</p><h2>Training</h2><p>Frontend development</p>`, {
+          status: 200,
+          headers: { "content-type": "text/html" },
+        });
+      }) as typeof fetch,
+    });
+    expect(website).toContain("Frontend development");
+    expect(website).toContain("UX/UI Zero to Hero");
   });
 
   it("rejects private DNS answers and stops a redirect before connecting", async () => {

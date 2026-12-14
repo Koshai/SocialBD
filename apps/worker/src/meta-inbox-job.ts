@@ -7,6 +7,7 @@ import {
   getReplyAgentWithAccountById,
   isAllowedImageMimeType,
   listRecentPublishedPostsForAgent,
+  loadFacebookPagePosts,
   loadPromotedWebsiteContext,
   readOrganizationMedia,
   replyToComment,
@@ -56,8 +57,11 @@ async function loadPublishedPostContext(input: {
     }
   }
 
+  const queueora = lines.length
+    ? `QueueOra publishing history (supplementary; posts made outside QueueOra are not in this list):\n${lines.join("\n\n")}`
+    : "";
   return {
-    postContext: lines.join("\n\n"),
+    postContext: queueora,
     postImages: images,
   };
 }
@@ -117,6 +121,7 @@ export async function processMetaInboxJob(eventId: string) {
       providerAccountId: account.providerAccountId,
       accessToken: account.accessToken,
       platform: account.platform,
+      question: incoming,
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Page website lookup failed.";
@@ -135,6 +140,27 @@ export async function processMetaInboxJob(eventId: string) {
   } catch (error) {
     const message = error instanceof Error ? error.message : "Published post lookup failed.";
     console.warn(`[worker] Post context unavailable for ${eventId}: ${message}`);
+  }
+
+  try {
+    const facebook = await loadFacebookPagePosts({
+      pageId: account.providerAccountId,
+      accessToken: account.accessToken,
+      platform: account.platform,
+      question: incoming,
+    });
+    const facebookText = facebook.text
+      ? `Facebook Page posts retrieved from Meta (includes posts published outside QueueOra):\n${facebook.text}`
+      : "";
+    postContext = [facebookText, postContext].filter(Boolean).join("\n\n");
+    const graphImages = facebook.images.map((image) => ({
+      mimeType: image.mimeType,
+      base64: image.base64,
+    }));
+    postImages = [...graphImages, ...postImages].slice(0, MAX_POST_IMAGES);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Facebook post lookup failed.";
+    console.warn(`[worker] Facebook post context unavailable for ${eventId}: ${message}`);
   }
 
   try {

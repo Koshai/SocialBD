@@ -8,6 +8,7 @@ import {
   isAllowedImageMimeType,
   listRecentPublishedPostsForAgent,
   loadFacebookPagePosts,
+  questionNeedsImage,
   loadPromotedWebsiteContext,
   readOrganizationMedia,
   replyToComment,
@@ -160,7 +161,7 @@ export async function processMetaInboxJob(eventId: string) {
       publishedAt: image.publishedAt,
       label: image.label,
     }));
-    postImages = [...graphImages, ...postImages].slice(0, MAX_POST_IMAGES);
+    postImages = questionNeedsImage(incoming) ? [...graphImages, ...postImages].slice(0, MAX_POST_IMAGES) : [];
   } catch (error) {
     const message = error instanceof Error ? error.message : "Facebook post lookup failed.";
     console.warn(`[worker] Facebook post context unavailable for ${eventId}: ${message}`);

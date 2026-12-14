@@ -83,6 +83,7 @@ async function main() {
     console.log("Posts:");
     console.log(redact(posts.text || "(none)"));
     if (!generate) continue;
+    const generationStarted = Date.now();
     const preview = await previewAgentReply({
       systemPrompt,
       language: question.includes("আপনারা") ? "bn" : language,
@@ -94,6 +95,7 @@ async function main() {
       postContext: posts.text,
       postImages: posts.images,
     });
+    console.log(`Generation ms: ${Date.now() - generationStarted}`);
     console.log(`Model: ${preview.model}`);
     console.log(`Tokens: ${JSON.stringify(preview.usage)}`);
     console.log("Preview:");

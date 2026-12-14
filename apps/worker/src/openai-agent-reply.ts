@@ -33,7 +33,10 @@ const ACCURACY_RULES = `Accuracy rules:
 - If a detail is missing, say you do not have that information. Missing information does not prove the service is unavailable.
 - Do not turn a missing detail into a definitive no.
 - If retrieved sources conflict, say they differ and do not pick one as certain.
-- For a promotional image, use only details that are visible in that image or its caption and date. Do not assume an older offer is still active.
+- If a price belongs to a bundle that includes a website, do not present it as the standalone cost of custom website development.
+- When asked for the latest post, name that post and include its permalink when one was retrieved.
+- For a promotional image, use only details visible in that image or its caption and date. If the date is missing or not current, do not confirm the offer is still active.
+- Do not present an expired or undated promotion as a confirmed active offer.
 - Reply naturally and concisely in the customer's language when it is English or Bangla.`;
 
 export function buildAgentReplyRequest(input: AgentReplyInput, model: string) {
@@ -91,7 +94,7 @@ Reply with the message text only — no quotes or labels.`,
             },
             {
               type: "image_url" as const,
-              image_url: { url: `data:${image.mimeType};base64,${image.base64}` },
+              image_url: { url: `data:${image.mimeType};base64,${image.base64}`, detail: "high" as const },
             },
           ]),
         ],

@@ -26,7 +26,7 @@ $env:LIVE_FB01_PROMPT_FILE = "<path to the saved agent instructions>"
 pnpm live-fb01:preview -- --retrieve
 ```
 
-`--retrieve` prints website text, post dates, permalinks, image count, and retrieval time. It does not call OpenAI.
+`--retrieve` prints website text, post dates, permalinks, image count, and retrieval time. It does not call OpenAI. `--generate` also prints model generation time and the token usage object, including cached input tokens when the provider returns them.
 
 Paid previews of the nine Messenger questions require a separate explicit run. There are no retries. `OPENAI_API_KEY` and `OPENAI_MODEL` are read from the existing `.env` and are not printed.
 
@@ -39,3 +39,7 @@ A public read of https://octeradigital.com/ showed mobile application developmen
 Remaining limits: application-level channel locking, direct SQL bypass, the validation-to-provider race, and LA-01B are unchanged. R23, R24, R25, and the dependency gates remain open. This is not production live acceptance, accessibility certification, or pixel-perfect design certification. No paid preview was run in this correction.
 
 R1 regression: unit/component 58 passed and 1 Windows file-symlink skip, integration 33, typecheck 0, ordinary build `d9lYxc_zw43wn9mavItY5`, E2E 45, visual 45, ordinary total 181, security 5, defects 7 passed and 1 failed (R23), agents build `KMWU1pmjym18HylTDx2iq`, agents Playwright 8 passed. Combined non-duplicated total 185. The four added context tests are the difference from 181. Teardown 0.
+
+R2 selects website lines and posts for the question, keeps service-category lines for a general service question, and attaches images only when the question asks about a picture. Large images are fitted inside 1280 pixels and sent with detail high. Synthetic tests compare request payloads. They do not measure billed tokens or model answers. The owner preview command reports those from a real run.
+
+R2 regression: unit/component 59 passed and 1 Windows file-symlink skip, integration 33, typecheck 0, ordinary build `CQh_xg0-00tRJRYiTDwe7`, E2E 45, visual 45, ordinary total 182, security 5, defects 7 passed and 1 failed (R23), agents build `0RQfqJCfeaGSnLr8fwmRt`, agents Playwright 8 passed. Combined non-duplicated total 186. One integration run timed out while resetting disposable services under load; the rerun passed 33. Teardown 0. No paid preview was run.

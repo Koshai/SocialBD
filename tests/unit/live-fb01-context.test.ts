@@ -131,6 +131,7 @@ describe("LIVE-FB-01 retrieved reply context", () => {
     expect(services.websiteContext).toContain("mobile application development");
     expect(services.websiteContext).toContain("brand identity retainers");
     expect(services.seen.some((url) => url.includes("/images/") || url.includes("/wp-content/"))).toBe(false);
+    expect(services.posts.images).toEqual([]);
     expect(services.websiteContext).toContain("web design");
     expect(services.seen.some((url) => url.includes("evil.test"))).toBe(false);
 
@@ -142,6 +143,8 @@ describe("LIVE-FB-01 retrieved reply context", () => {
     expect(price.websiteContext).toContain("quoted after a short brief");
     expect(price.websiteContext).not.toMatch(/\$\d|\btk\b|\d+\s*taka/i);
     expect(price.system).toContain("Do not invent hours, phone numbers, addresses, prices");
+    expect(price.system).toContain("do not present it as the standalone cost of custom website development");
+    expect(price.posts.images).toEqual([]);
 
     const courses = await referenceFor("What training courses do you offer?");
     expect(courses.websiteContext).toContain("Digital Marketing");
@@ -155,6 +158,8 @@ describe("LIVE-FB-01 retrieved reply context", () => {
     const latest = await referenceFor("What is your latest Facebook post?");
     expect(latest.posts.text.startsWith("1. Published 2026-03-02")).toBe(true);
     expect(latest.posts.text).toContain("See the graphic");
+    expect(latest.posts.text).toContain("https://www.facebook.com/example/posts/2");
+    expect(latest.posts.images).toEqual([]);
 
     const image = await referenceFor("What is the offer in your latest promotional image?");
     expect(image.posts.images[0]?.caption).toBe("See the graphic");
@@ -162,8 +167,9 @@ describe("LIVE-FB-01 retrieved reply context", () => {
     const user = image.request.messages[1]?.content;
     expect(Array.isArray(user)).toBe(true);
     if (!Array.isArray(user)) return;
-    expect(user.some((part) => part.type === "image_url" && part.image_url.url.startsWith("data:image/png;base64,"))).toBe(true);
-    expect(image.system).toContain("Do not assume an older offer is still active");
+    expect(user.some((part) => part.type === "image_url" && part.image_url.url.startsWith("data:image/png;base64,") && part.image_url.detail === "high")).toBe(true);
+    expect(image.posts.images[0]?.caption).not.toContain("500");
+    expect(image.system).toContain("do not confirm the offer is still active");
     const labeled = Array.isArray(user) ? user : [];
     expect(labeled.some((part) => part.type === "text" && String(part.text).includes("See the graphic") && String(part.text).includes("2026-03-02"))).toBe(true);
 
@@ -219,6 +225,7 @@ describe("LIVE-FB-01 retrieved reply context", () => {
       pageId: "page-1",
       accessToken: "token",
       platform: "facebook_page",
+      question: "what is in the image",
       fetchImpl: (async (input) => {
         const href = hrefOf(input);
         seen.push(href);
@@ -294,7 +301,7 @@ describe("LIVE-FB-01 retrieved reply context", () => {
       pageId: "page-1",
       accessToken: "token",
       platform: "facebook_page",
-      question: "caption",
+      question: "what is in the image",
       fetchImpl: (async (input) => {
         const href = hrefOf(input);
         if (href.includes("/published_posts")) {
@@ -366,6 +373,17 @@ describe("LIVE-FB-01 retrieved reply context", () => {
       },
     })).rejects.toThrow(/Private/);
     expect(connections).toBe(1);
+    await expect(fetchPinned(new URL("http://example.test/"), {
+      maxBytes: 10,
+      deadline: Date.now() + 1000,
+      lookupImpl: async () => [{ address: "93.184.216.34", family: 4 }],
+      requestImpl: () => { throw new Error("should not connect"); },
+    })).rejects.toThrow(/HTTPS/);
+    const chosen = await resolvePublicAddress("example.test", async () => [
+      { address: "2606:4700:4700::1111", family: 6 },
+      { address: "93.184.216.34", family: 4 },
+    ]);
+    expect(chosen.address).toBe("93.184.216.34");
   });
 
   it("stops reading once the byte limit is passed", async () => {
@@ -377,5 +395,34 @@ describe("LIVE-FB-01 retrieved reply context", () => {
       },
     });
     await expect(readResponseBytes(new Response(stream), 50)).rejects.toThrow(/byte limit/);
+  });
+
+  it("compares a text request with an image request without calling a model", () => {
+    const base = {
+      systemPrompt: "You are the page assistant.",
+      language: "en",
+      tone: "warm",
+      incomingText: "What services do you offer?",
+      channelName: "Example",
+      eventType: "messenger",
+      websiteContext: "Services: web design and mobile application development.",
+      postContext: "",
+    };
+    const textOnly = JSON.stringify(buildAgentReplyRequest(base, "gpt-4o-mini"));
+    const withImage = JSON.stringify(buildAgentReplyRequest({
+      ...base,
+      incomingText: "What does the promotional image say?",
+      postImages: [{
+        mimeType: "image/png",
+        base64: "a".repeat(8_000),
+        caption: "See the graphic",
+        publishedAt: "2026-03-02T00:00:00+0000",
+        label: "Image 1",
+      }],
+    }, "gpt-4o-mini"));
+    expect(textOnly.length).toBeLessThan(5_000);
+    expect(withImage.length).toBeGreaterThan(textOnly.length * 2);
+    expect(textOnly).not.toContain("image_url");
+    expect(withImage).toContain("\"detail\":\"high\"");
   });
 });

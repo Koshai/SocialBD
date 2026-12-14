@@ -32,6 +32,7 @@ export function isPrivateIp(address: string) {
     const v6 = mapped;
     if (v6 === "::" || v6 === "::1") return true;
     if (v6.startsWith("fe80:") || v6.startsWith("fc") || v6.startsWith("fd")) return true;
+    if (v6.startsWith("ff") || v6.startsWith("2001:db8")) return true;
     return false;
   }
   const parts = mapped.split(".").map(Number);
@@ -41,7 +42,13 @@ export function isPrivateIp(address: string) {
   if (a === 169 && b === 254) return true;
   if (a === 172 && b !== undefined && b >= 16 && b <= 31) return true;
   if (a === 192 && b === 168) return true;
+  if (a === 192 && b === 0) return true;
   if (a === 100 && b !== undefined && b >= 64 && b <= 127) return true;
+  if (a === 198 && b === 18) return true;
+  if (a === 198 && b === 19) return true;
+  if (a === 198 && b === 51) return true;
+  if (a === 203 && b === 0) return true;
+  if (a !== undefined && a >= 224) return true;
   return false;
 }
 
@@ -58,9 +65,15 @@ export async function resolvePublicAddress(hostname: string, lookupImpl?: Lookup
   for (const record of records) {
     if (isPrivateIp(record.address)) throw new Error("Private network address.");
   }
-  const chosen = records[0];
+  const chosen = records.find((record) => record.family === 4) ?? records[0];
   if (!chosen) throw new Error("DNS lookup failed.");
   return chosen;
+}
+
+function assertHttps(url: URL) {
+  if (url.protocol !== "https:") throw new Error("HTTPS is required.");
+  if (url.port && url.port !== "443") throw new Error("HTTPS port 443 is required.");
+  if (url.username || url.password) throw new Error("Credential URLs are not fetched.");
 }
 
 export async function readResponseBytes(response: Response, maxBytes: number) {
@@ -102,8 +115,10 @@ export async function fetchPinned(
   },
 ) {
   let current = new URL(start);
+  assertHttps(current);
   for (let hop = 0; hop < 3; hop += 1) {
     if (Date.now() > input.deadline) throw new Error("Retrieval timed out.");
+    assertHttps(current);
     const target = await resolvePublicAddress(current.hostname, input.lookupImpl);
     const options: https.RequestOptions = {
       protocol: current.protocol,
@@ -120,10 +135,17 @@ export async function fetchPinned(
       : await nodeRequest(options);
     const status = response.statusCode ?? 0;
     if (status >= 300 && status < 400) {
+      destroyStream(response.stream);
       const location = response.headers.location;
       const redirect = Array.isArray(location) ? location[0] : location;
       if (!redirect) throw new Error("Redirect was not usable.");
-      current = new URL(redirect, current);
+      const next = new URL(redirect, current);
+      if (next.protocol !== "https:") throw new Error("HTTPS downgrade is rejected.");
+      assertHttps(next);
+      if (next.hostname.toLowerCase() !== current.hostname.toLowerCase()) {
+        next.search = "";
+      }
+      current = next;
       continue;
     }
     if (status < 200 || status >= 300) throw new Error(`Fetch failed (${status}).`);
@@ -145,6 +167,11 @@ function nodeRequest(options: https.RequestOptions) {
     });
     req.end();
   });
+}
+
+function destroyStream(stream: AsyncIterable<Buffer>) {
+  const maybe = stream as AsyncIterable<Buffer> & { destroy?: () => void };
+  maybe.destroy?.();
 }
 
 async function readIterable(stream: AsyncIterable<Buffer>, maxBytes: number) {

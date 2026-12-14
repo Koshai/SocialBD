@@ -1,4 +1,6 @@
 import { fetchPinned, isBlockedHost, readResponseBytes } from "./public-fetch";
+import { questionNeedsImage, replyIntent } from "./reply-intent";
+import sharp from "sharp";
 
 const GRAPH_VERSION = "v21.0";
 const POST_LIMIT = 10;
@@ -58,7 +60,8 @@ function imageSources(attachment: GraphAttachment): string[] {
 }
 
 export function selectPagePosts(posts: GraphPost[], question: string) {
-  const tokens = questionTokens(question);
+  const tokens = questionTokens(question).filter((token) => token.length > 3);
+  const intent = replyIntent(question);
   const dated = posts
     .filter((post) => post.message?.trim() || post.attachments?.data?.length)
     .map((post) => ({
@@ -68,13 +71,31 @@ export function selectPagePosts(posts: GraphPost[], question: string) {
     .sort((a, b) => b.time - a.time);
   const latest = dated[0];
   if (!latest) return [];
-  const relevant = dated.filter((item, index) => {
-    if (index === 0) return true;
-    const caption = item?.post.message?.toLowerCase() ?? "";
+  if (intent.latest && !intent.visual) return [latest.post];
+  if (intent.visual) {
+    const withImages = dated.filter((item) => (item.post.attachments?.data?.length ?? 0) > 0);
+    const pool = withImages.length > 0 ? withImages : dated;
+    return pool.slice(0, 2).map((item) => item.post);
+  }
+  const relevant = dated.filter((item) => {
+    const caption = item.post.message?.toLowerCase() ?? "";
     return tokens.some((token) => caption.includes(token));
   });
-  const chosen = [latest, ...relevant.filter((item) => item !== latest)];
-  return chosen.slice(0, MAX_SELECTED).map((item) => item.post);
+  return relevant.slice(0, 2).map((item) => item.post);
+}
+
+async function prepareImage(bytes: Buffer, mimeType: string) {
+  if (bytes.byteLength <= 80_000) return { mimeType, base64: bytes.toString("base64") };
+  try {
+    const fitted = await sharp(bytes)
+      .rotate()
+      .resize({ width: 1280, height: 1280, fit: "inside", withoutEnlargement: true })
+      .jpeg({ quality: 82 })
+      .toBuffer();
+    return { mimeType: "image/jpeg", base64: fitted.toString("base64") };
+  } catch {
+    return null;
+  }
 }
 
 function publicImageUrl(raw: string) {
@@ -103,7 +124,7 @@ async function readImage(
       const mimeType = String(pinned.headers["content-type"] ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
       if (!/^image\/(jpeg|png|webp|gif)$/.test(mimeType)) return null;
       if (pinned.body.byteLength === 0) return null;
-      return { mimeType, base64: pinned.body.toString("base64") };
+      return prepareImage(pinned.body, mimeType);
     } catch {
       return null;
     }
@@ -130,7 +151,9 @@ async function readImage(
       return null;
     }
     if (bytes.byteLength === 0) return null;
-    return { mimeType, base64: bytes.toString("base64") };
+    const prepared = await prepareImage(bytes, mimeType);
+    if (!prepared) return null;
+    return prepared;
   }
   return null;
 }
@@ -157,7 +180,9 @@ export async function loadFacebookPagePosts(input: {
     : JSON.parse((await fetchPinned(url, { maxBytes: 500_000, deadline })).body.toString("utf8"));
   const json = payload as { data?: GraphPost[]; error?: { message?: string } };
   if (json.error) throw new Error(json.error.message ?? "Meta post read failed.");
-  const selected = selectPagePosts(json.data ?? [], input.question ?? "");
+  const question = input.question ?? "";
+  const selected = selectPagePosts(json.data ?? [], question);
+  const includeImages = questionNeedsImage(question);
   const images: PagePostImage[] = [];
   const lines: string[] = [];
   for (const [index, post] of selected.entries()) {
@@ -165,7 +190,7 @@ export async function loadFacebookPagePosts(input: {
     const when = post.created_time ?? "unknown time";
     const sources = (post.attachments?.data ?? []).flatMap(imageSources);
     const labels: string[] = [];
-    for (const source of sources) {
+    for (const source of includeImages ? sources : []) {
       if (images.length >= MAX_IMAGES) break;
       const image = await readImage(source, fetchImpl, deadline);
       if (!image) continue;

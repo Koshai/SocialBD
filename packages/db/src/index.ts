@@ -21,4 +21,5 @@ export * from "./agent-templates";
 export * from "./meta-messaging";
 export * from "./page-website-context";
 export * from "./public-fetch";
+export * from "./reply-intent";
 export * from "./page-facebook-posts";

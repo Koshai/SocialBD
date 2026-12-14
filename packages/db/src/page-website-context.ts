@@ -1,4 +1,5 @@
 import { fetchPinned, isBlockedHost, readResponseBytes } from "./public-fetch";
+import { replyIntent } from "./reply-intent";
 
 const GRAPH_VERSION = "v21.0";
 const MAX_URLS = 3;
@@ -128,7 +129,9 @@ function isContactLine(line: string) {
 /** Keep headings, contact lines, and lines that match the question, including text at the end of a long page. */
 export function selectPageText(text: string, question: string) {
   const lines = text.split("\n").map((line) => (line.length > 400 ? `${line.slice(0, 400)}…` : line));
-  if (lines.join("\n").length <= PER_PAGE_CHARS) return lines.join("\n");
+  const unique = lines.filter((line, index) => line && lines.indexOf(line) === index);
+  if (unique.join("\n").length <= PER_PAGE_CHARS) return unique.join("\n");
+  const intent = replyIntent(question);
   const tokens = questionTokens(question);
   const chosen: string[] = [];
   const seen = new Set<string>();
@@ -137,12 +140,16 @@ export function selectPageText(text: string, question: string) {
     seen.add(line);
     chosen.push(line);
   };
-  for (const line of lines) {
+  for (const line of unique) {
     if (line.startsWith("Heading:") || isContactLine(line)) push(line);
+    else if (intent.services && /develop|design|market|solution|service|সার্ভিস|অ্যাপ/i.test(line)) push(line);
+    else if (intent.courses && /course|training|কোর্স|ট্রেনিং/i.test(line)) push(line);
     else if (tokens.some((token) => line.toLowerCase().includes(token))) push(line);
   }
-  for (const line of lines.slice(0, 20)) push(line);
-  for (const line of lines.slice(-20)) push(line);
+  if (!intent.services) {
+    for (const line of unique.slice(0, 12)) push(line);
+    for (const line of unique.slice(-12)) push(line);
+  }
   return chosen.join("\n").slice(0, PER_PAGE_CHARS);
 }
 
@@ -237,11 +244,20 @@ export function assembleWebsiteContext(pages: Array<{ url: string; text: string 
       return { url: page.url, selected, score };
     })
     .sort((a, b) => b.score - a.score);
+  const seen = new Set<string>();
   const parts: string[] = [];
   let used = 0;
-  for (const page of ranked) {
+  const rankedPages = ranked.filter((page) => page.score > 0);
+  const chosenPages = rankedPages.length > 0 ? rankedPages : ranked.slice(0, 1);
+  for (const page of chosenPages) {
     if (!page.selected || used >= MAX_CONTEXT_CHARS) continue;
-    const block = `Source: ${page.url}\n${page.selected}`;
+    const lines = page.selected.split("\n").filter((line) => {
+      if (seen.has(line)) return false;
+      seen.add(line);
+      return true;
+    });
+    if (lines.length === 0) continue;
+    const block = `Source: ${page.url}\n${lines.join("\n")}`;
     parts.push(block.slice(0, MAX_CONTEXT_CHARS - used));
     used += block.length;
   }

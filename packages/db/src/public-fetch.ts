@@ -42,6 +42,7 @@ export function isPrivateIp(address: string) {
   if (a === 169 && b === 254) return true;
   if (a === 172 && b !== undefined && b >= 16 && b <= 31) return true;
   if (a === 192 && b === 168) return true;
+  // 192.0.0.0/16 covers 192.0.0.0/24 and documentation range 192.0.2.0/24.
   if (a === 192 && b === 0) return true;
   if (a === 100 && b !== undefined && b >= 64 && b <= 127) return true;
   if (a === 198 && b === 18) return true;
@@ -112,6 +113,7 @@ export async function fetchPinned(
     headers?: Record<string, string>;
     lookupImpl?: LookupFn;
     requestImpl?: (options: https.RequestOptions) => PinnedRequest;
+    stayOnHost?: string;
   },
 ) {
   let current = new URL(start);
@@ -142,8 +144,13 @@ export async function fetchPinned(
       const next = new URL(redirect, current);
       if (next.protocol !== "https:") throw new Error("HTTPS downgrade is rejected.");
       assertHttps(next);
-      if (next.hostname.toLowerCase() !== current.hostname.toLowerCase()) {
+      const sameHost = next.hostname.toLowerCase() === current.hostname.toLowerCase();
+      if (!sameHost) {
         next.search = "";
+        if (input.headers) input.headers = withoutCredentialHeaders(input.headers);
+      }
+      if (input.stayOnHost && next.hostname.toLowerCase() !== input.stayOnHost.toLowerCase()) {
+        throw new Error("Redirect left the trusted origin.");
       }
       current = next;
       continue;
@@ -167,6 +174,15 @@ function nodeRequest(options: https.RequestOptions) {
     });
     req.end();
   });
+}
+
+function withoutCredentialHeaders(headers: Record<string, string>) {
+  const next: Record<string, string> = {};
+  for (const [key, value] of Object.entries(headers)) {
+    if (/^(authorization|cookie|proxy-authorization)$/i.test(key)) continue;
+    next[key] = value;
+  }
+  return next;
 }
 
 function destroyStream(stream: AsyncIterable<Buffer>) {

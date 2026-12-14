@@ -11,7 +11,7 @@ export type ReplyIntent = {
 export function replyIntent(question: string): ReplyIntent {
   const visual = /image|photo|picture|graphic|poster|banner|screenshot|ছবি|পোস্টার/i.test(question);
   const latest = /latest|recent|newest|সাম্প্রতিক/i.test(question);
-  const pricing = /price|pricing|cost|quote|দাম|মূল্য/i.test(question);
+  const pricing = /price|pricing|cost|quote|charge|how much|what would it cost|দাম|মূল্য|কত|টাকা|খরচ/i.test(question);
   const services = /service|services|সার্ভিস|সেবা/i.test(question);
   const courses = /course|training|class|কোর্স|ট্রেনিং/i.test(question);
   const contact = /address|phone|email|contact|location|ঠিকানা|ফোন|ইমেইল/i.test(question);

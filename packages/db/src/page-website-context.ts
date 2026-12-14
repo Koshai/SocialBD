@@ -79,7 +79,11 @@ async function graphGetProfile(
   url.searchParams.set("access_token", accessToken);
   const payload = fetchImpl
     ? JSON.parse((await readResponseBytes(await fetchImpl(url), 200_000)).toString("utf8"))
-    : JSON.parse((await fetchPinned(url, { maxBytes: 200_000, deadline: Date.now() + FETCH_TIMEOUT_MS })).body.toString("utf8"));
+    : JSON.parse((await fetchPinned(url, {
+      maxBytes: 200_000,
+      deadline: Date.now() + FETCH_TIMEOUT_MS,
+      stayOnHost: "graph.facebook.com",
+    })).body.toString("utf8"));
   const json = payload as PageProfile & { error?: { message?: string } };
   if (json.error) throw new Error(json.error.message ?? "Meta profile read failed.");
   return json;
@@ -144,9 +148,10 @@ export function selectPageText(text: string, question: string) {
     if (line.startsWith("Heading:") || isContactLine(line)) push(line);
     else if (intent.services && /develop|design|market|solution|service|সার্ভিস|অ্যাপ/i.test(line)) push(line);
     else if (intent.courses && /course|training|কোর্স|ট্রেনিং/i.test(line)) push(line);
+    else if (intent.pricing && /price|pricing|cost|quote|fee|charge|bdt|taka|৳|\$/i.test(line)) push(line);
     else if (tokens.some((token) => line.toLowerCase().includes(token))) push(line);
   }
-  if (!intent.services) {
+  if (!intent.services && !intent.pricing && !intent.courses && !intent.contact) {
     for (const line of unique.slice(0, 12)) push(line);
     for (const line of unique.slice(-12)) push(line);
   }
@@ -155,6 +160,7 @@ export function selectPageText(text: string, question: string) {
 
 export function rankInternalLinks(html: string, base: URL, question: string) {
   const tokens = questionTokens(question);
+  const intent = replyIntent(question);
   const scored: Array<{ url: string; score: number }> = [];
   const seen = new Set<string>();
   for (const match of html.matchAll(/href\s*=\s*["']([^"'#]+)["']/gi)) {
@@ -176,6 +182,10 @@ export function rankInternalLinks(html: string, base: URL, question: string) {
     for (const hint of PATH_HINTS) {
       if (haystack.includes(hint)) score += 3;
     }
+    if (intent.pricing && /price|pricing|quote|cost/.test(haystack)) score += 3;
+    if (intent.courses && /course|training|academy/.test(haystack)) score += 3;
+    if (intent.contact && /contact|about/.test(haystack)) score += 3;
+    if (intent.services && /service/.test(haystack)) score += 3;
     for (const token of tokens) {
       if (haystack.includes(token)) score += 2;
     }
@@ -206,6 +216,7 @@ async function fetchPublicPage(
         maxBytes: MAX_HTML_BYTES,
         deadline,
         headers: { accept: "text/html,text/plain" },
+        stayOnHost: expectedHost,
       });
       const contentType = String(pinned.headers["content-type"] ?? "");
       if (!/text\/html|text\/plain/i.test(contentType)) throw new Error("Website did not return text.");
@@ -237,10 +248,15 @@ export function assembleWebsiteContext(pages: Array<{ url: string; text: string 
   const ranked = pages
     .map((page) => {
       const selected = selectPageText(page.text, question);
-      const score = tokens.reduce(
+      const intent = replyIntent(question);
+      let score = tokens.reduce(
         (total, token) => total + (selected.toLowerCase().includes(token) ? 1 : 0),
         0,
       );
+      if (intent.pricing && /price|pricing|cost|quote|fee|charge|taka|৳|\$/i.test(selected)) score += 1;
+      if (intent.services && /develop|design|service|সার্ভিস/i.test(selected)) score += 1;
+      if (intent.courses && /course|training|কোর্স|ট্রেনিং/i.test(selected)) score += 1;
+      if (intent.contact && isContactLine(selected)) score += 1;
       return { url: page.url, selected, score };
     })
     .sort((a, b) => b.score - a.score);

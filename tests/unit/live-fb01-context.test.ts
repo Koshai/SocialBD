@@ -141,6 +141,11 @@ describe("LIVE-FB-01 retrieved reply context", () => {
 
     const price = await referenceFor("How much is a custom website?");
     expect(price.websiteContext).toContain("quoted after a short brief");
+    for (const wording of ["How much do you charge?", "What would it cost?", "কত টাকা লাগবে?", "খরচ কত?"]) {
+      const priced = await referenceFor(wording);
+      expect(priced.websiteContext).toContain("quoted after a short brief");
+      expect(priced.posts.images).toEqual([]);
+    }
     expect(price.websiteContext).not.toMatch(/\$\d|\btk\b|\d+\s*taka/i);
     expect(price.system).toContain("Do not invent hours, phone numbers, addresses, prices");
     expect(price.system).toContain("do not present it as the standalone cost of custom website development");
@@ -373,6 +378,57 @@ describe("LIVE-FB-01 retrieved reply context", () => {
       },
     })).rejects.toThrow(/Private/);
     expect(connections).toBe(1);
+
+    const blocked = ["192.0.2.1", "192.0.0.8", "100.64.1.1", "198.51.100.1", "203.0.113.1", "198.18.0.1", "224.0.0.1", "fc00::1", "2001:db8::1"];
+    for (const address of blocked) {
+      await expect(resolvePublicAddress(address)).rejects.toThrow(/Private/);
+    }
+    await expect(resolvePublicAddress("::1")).rejects.toThrow(/Blocked/);
+    const v6 = await resolvePublicAddress("example.test", async () => [{ address: "2606:4700:4700::1111", family: 6 }]);
+    expect(v6.family).toBe(6);
+
+    let leftOrigin = 0;
+    await expect(fetchPinned(new URL("https://example.test/page"), {
+      maxBytes: 100,
+      deadline: Date.now() + 5_000,
+      stayOnHost: "example.test",
+      headers: { authorization: "Bearer secret", accept: "text/html" },
+      lookupImpl: async () => {
+        leftOrigin += 1;
+        return [{ address: "93.184.216.34", family: 4 }];
+      },
+      requestImpl: () => ({
+        statusCode: 302,
+        headers: { location: "https://elsewhere.test/moved" },
+        stream: (async function* empty() { /* unused */ })(),
+      }),
+    })).rejects.toThrow(/trusted origin/);
+    expect(leftOrigin).toBe(1);
+
+    const seenAuth: Array<string | undefined> = [];
+    await fetchPinned(new URL("https://cdn.example.test/a.png"), {
+      maxBytes: 100,
+      deadline: Date.now() + 5_000,
+      headers: { authorization: "Bearer secret", accept: "image/png" },
+      lookupImpl: async () => [{ address: "93.184.216.34", family: 4 }],
+      requestImpl: (options) => {
+        const headers = options.headers as Record<string, string>;
+        seenAuth.push(headers.authorization);
+        if (seenAuth.length === 1) {
+          return {
+            statusCode: 302,
+            headers: { location: "https://images.example.test/a.png" },
+            stream: (async function* empty() { /* unused */ })(),
+          };
+        }
+        return {
+          statusCode: 200,
+          headers: { "content-type": "image/png" },
+          stream: (async function* body() { yield Buffer.from("png"); })(),
+        };
+      },
+    });
+    expect(seenAuth).toEqual(["Bearer secret", undefined]);
     await expect(fetchPinned(new URL("http://example.test/"), {
       maxBytes: 10,
       deadline: Date.now() + 1000,

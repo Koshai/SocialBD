@@ -78,10 +78,15 @@ async function main() {
     console.log(`\nQuestion: ${question}`);
     console.log(`Retrieval ms: ${Date.now() - started}`);
     console.log(`Image count: ${posts.images.length}`);
-    console.log("Website reference:");
-    console.log(redact(websiteContext || "(none)"));
-    console.log("Posts:");
-    console.log(redact(posts.text || "(none)"));
+    if (!generate) {
+      console.log("Website reference:");
+      console.log(redact(websiteContext || "(none)"));
+      console.log("Posts:");
+      console.log(redact(posts.text || "(none)"));
+    } else {
+      console.log(`Website characters: ${websiteContext.length}`);
+      console.log(`Post characters: ${posts.text.length}`);
+    }
     if (!generate) continue;
     const generationStarted = Date.now();
     const preview = await previewAgentReply({

@@ -177,7 +177,11 @@ export async function loadFacebookPagePosts(input: {
   url.searchParams.set("access_token", input.accessToken);
   const payload = fetchImpl
     ? JSON.parse((await readResponseBytes(await fetchImpl(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) }), 500_000)).toString("utf8"))
-    : JSON.parse((await fetchPinned(url, { maxBytes: 500_000, deadline })).body.toString("utf8"));
+    : JSON.parse((await fetchPinned(url, {
+      maxBytes: 500_000,
+      deadline,
+      stayOnHost: "graph.facebook.com",
+    })).body.toString("utf8"));
   const json = payload as { data?: GraphPost[]; error?: { message?: string } };
   if (json.error) throw new Error(json.error.message ?? "Meta post read failed.");
   const question = input.question ?? "";

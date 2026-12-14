@@ -1,9 +1,9 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
-import { loadFacebookPagePosts, loadPromotedWebsiteContext } from "@socialbd/db";
+import { loadFacebookPagePosts, loadPromotedWebsiteContext, removedByFiltering } from "@socialbd/db";
 
-import { previewAgentReply } from "./openai-agent-reply";
+import { buildAgentReplyRequest, previewAgentReply } from "./openai-agent-reply";
 
 const QUESTIONS = [
   "What services do you offer?",
@@ -48,7 +48,9 @@ loadEnvFile(path.resolve(process.cwd(), ".env"));
 async function main() {
   const generate = process.argv.includes("--generate");
   const retrieve = process.argv.includes("--retrieve");
-  if (generate === retrieve) fail("Pass exactly one of --retrieve or --generate.");
+  const diagnose = process.argv.includes("--diagnose");
+  const modes = [generate, retrieve, diagnose].filter(Boolean).length;
+  if (modes !== 1) fail("Pass exactly one of --retrieve, --diagnose, or --generate.");
   const only: string[] = [];
   for (let index = 0; index < process.argv.length; index += 1) {
     if (process.argv[index] === "--only") {
@@ -73,11 +75,13 @@ async function main() {
 
   for (const question of questions) {
     const started = Date.now();
+    const rawPages: Array<{ url: string; text: string }> = [];
     const websiteContext = await loadPromotedWebsiteContext({
       providerAccountId: pageId,
       accessToken: token,
       platform: "facebook_page",
       question,
+      onPage: diagnose ? (page) => rawPages.push(page) : undefined,
     });
     const posts = await loadFacebookPagePosts({
       pageId,
@@ -96,6 +100,38 @@ async function main() {
     } else {
       console.log(`Website characters: ${websiteContext.length}`);
       console.log(`Post characters: ${posts.text.length}`);
+    }
+    if (diagnose) {
+      const request = buildAgentReplyRequest({
+        systemPrompt,
+        language: question.includes("আপনারা") ? "bn" : language,
+        tone,
+        incomingText: question,
+        channelName: "Page",
+        eventType: "messenger",
+        websiteContext,
+        postContext: posts.text,
+        postImages: posts.images,
+      }, process.env.OPENAI_MODEL?.trim() || "gpt-4o-mini");
+      const system = request.messages[0]?.content ?? "";
+      const user = request.messages[1]?.content;
+      const removed = rawPages.flatMap((page) => removedByFiltering(page.text, question).map((line) => `${page.url}: ${line}`));
+      console.log("Website context:");
+      console.log(redact(websiteContext || "(none)"));
+      console.log("Facebook captions:");
+      console.log(redact(posts.text || "(none)"));
+      console.log("System instructions:");
+      console.log(redact(typeof system === "string" ? system : ""));
+      console.log("User message:");
+      console.log(question);
+      console.log("Removed by filtering:");
+      console.log(removed.length ? redact(removed.join("\n")) : "(none)");
+      console.log(`Request characters: ${JSON.stringify(request).length}`);
+      console.log(`Image associations: ${posts.images.length === 0 ? "(none)" : posts.images.map((image) => `${image.label} ${image.publishedAt} caption-chars=${image.caption.length} bytes=${Buffer.from(image.base64, "base64").byteLength}`).join("; ")}`);
+      if (Array.isArray(user)) {
+        const imageParts = user.filter((part) => part.type === "image_url").length;
+        console.log(`Image parts: ${imageParts}`);
+      }
     }
     if (!generate) continue;
     const generationStarted = Date.now();

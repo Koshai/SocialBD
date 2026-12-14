@@ -148,12 +148,12 @@ export function selectPageText(text: string, question: string) {
   for (const line of unique) {
     if (line.startsWith("Heading:")) {
       push(line);
-      keepAfterCourseHeading = intent.courses && /course|training|class|workshop|academy|কোর্স|ট্রেনিং/i.test(line) ? 8 : 0;
+      keepAfterCourseHeading = intent.courses && /course|training|class|workshop|academy|service|কোর্স|ট্রেনিং|সার্ভিস/i.test(line) ? 8 : 0;
       continue;
     }
     if (keepAfterCourseHeading > 0) {
-      push(line);
       keepAfterCourseHeading -= 1;
+      if (line.length <= 80) push(line);
       continue;
     }
     if (isContactLine(line)) push(line);
@@ -167,6 +167,15 @@ export function selectPageText(text: string, question: string) {
     for (const line of unique.slice(-12)) push(line);
   }
   return chosen.join("\n").slice(0, PER_PAGE_CHARS);
+}
+
+export function removedByFiltering(text: string, question: string) {
+  const kept = new Set(selectPageText(text, question).split("\n"));
+  return text
+    .split("\n")
+    .map((line) => (line.length > 400 ? `${line.slice(0, 400)}…` : line.trim()))
+    .filter((line) => line && !kept.has(line))
+    .slice(0, 30);
 }
 
 export function rankInternalLinks(html: string, base: URL, question: string) {
@@ -302,6 +311,7 @@ export async function loadPromotedWebsiteContext(input: {
   question?: string;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
+  onPage?: (page: { url: string; text: string }) => void;
 }) {
   const fetchImpl = input.fetchImpl;
   const question = input.question ?? "";
@@ -330,7 +340,10 @@ export async function loadPromotedWebsiteContext(input: {
         }
       }
       for (const page of fetched) {
-        pages.push({ url: page.url, text: htmlToReadable(page.html) });
+        const text = htmlToReadable(page.html);
+        const item = { url: page.url, text };
+        pages.push(item);
+        input.onPage?.(item);
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : "Website fetch failed.";

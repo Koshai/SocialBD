@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { launcherStatus, readPreviewAnswers } from "../../apps/worker/src/live-fb01-launcher";
 import { buildAgentReplyRequest } from "../../apps/worker/src/openai-agent-reply";
 import {
   extractAllowedPageWebsites,
@@ -148,7 +149,7 @@ describe("LIVE-FB-01 retrieved reply context", () => {
     }
     expect(price.websiteContext).not.toMatch(/\$\d|\btk\b|\d+\s*taka/i);
     expect(price.system).toContain("Do not invent hours, phone numbers, addresses, prices");
-    expect(price.system).toContain("do not present it as the standalone cost of custom website development");
+    expect(price.system).toContain("do not present a bundle or package price as the standalone cost of custom website development");
     expect(price.posts.images).toEqual([]);
 
     const courses = await referenceFor("What training courses do you offer?");
@@ -450,9 +451,9 @@ describe("LIVE-FB-01 retrieved reply context", () => {
           return new Response(JSON.stringify({ website: "https://example.test" }), { status: 200, headers: { "content-type": "application/json" } });
         }
         if (href.includes("/training")) {
-          return new Response("<h1>Training courses</h1><p>UX/UI Zero to Hero</p>", { status: 200, headers: { "content-type": "text/html" } });
+          return new Response("<h1>Training courses</h1><p>UX/UI Zero to Hero</p><p>AutoCAD Structural Detailing</p><p>Basic Research Training</p>", { status: 200, headers: { "content-type": "text/html" } });
         }
-        return new Response(`<a href="/training">Training</a><h1>Services</h1><p>${filler}</p><h2>Training</h2><p>Frontend development</p>`, {
+        return new Response(`<a href="/training">Training</a><h1>Services</h1><p>${filler}</p><p>Frontend development</p>`, {
           status: 200,
           headers: { "content-type": "text/html" },
         });
@@ -460,6 +461,81 @@ describe("LIVE-FB-01 retrieved reply context", () => {
     });
     expect(website).toContain("Frontend development");
     expect(website).toContain("UX/UI Zero to Hero");
+    expect(website).toContain("AutoCAD Structural Detailing");
+    expect(website).toContain("Basic Research Training");
+    const trainingRequest = buildAgentReplyRequest({
+      systemPrompt: "assistant",
+      language: "en",
+      tone: "warm",
+      incomingText: "What training courses do you offer?",
+      channelName: "Example",
+      eventType: "messenger",
+      websiteContext: website,
+      postContext: "",
+    }, "gpt-4o-mini");
+    const trainingSystem = trainingRequest.messages[0]?.content ?? "";
+    expect(trainingSystem).toContain("Frontend development");
+    expect(trainingSystem).toContain("UX/UI Zero to Hero");
+    expect(trainingSystem).toContain("AutoCAD Structural Detailing");
+    expect(trainingSystem).toContain("Basic Research Training");
+    expect(trainingSystem).toContain("enumerate every distinct advertised training offering");
+    expect(trainingSystem).toContain("advertised package price");
+    expect(trainingSystem).toContain("standalone cost of custom website development");
+
+    const offerRequest = buildAgentReplyRequest({
+      systemPrompt: "assistant",
+      language: "en",
+      tone: "warm",
+      incomingText: "What is the offer in your latest promotional image?",
+      channelName: "Example",
+      eventType: "messenger",
+      postContext: posts.text,
+      postImages: posts.images,
+    }, "gpt-4o-mini");
+    const offerSystem = offerRequest.messages[0]?.content ?? "";
+    expect(offerSystem).toContain("BDT 30000");
+    expect(offerSystem).toContain("BDT 50000");
+    expect(offerSystem).toContain("Enterprise: contact for price");
+
+    const overridden = selectPagePosts([
+      {
+        message: "Office rent BDT 9000",
+        created_time: "2026-12-14T13:20:00+0000",
+        attachments: { data: [{ media_type: "photo", media: { image: { src: "https://cdn.example.test/rent.png" } } }] },
+      },
+      {
+        message: "Standard package: BDT 30000. Business package: BDT 50000.",
+        created_time: "2026-12-14T13:03:00+0000",
+        attachments: { data: [{ media_type: "photo", media: { image: { src: "https://cdn.example.test/offer.png" } } }] },
+      },
+    ], "What is the offer in your latest promotional image?");
+    expect(overridden[0]?.message).toContain("Standard package");
+
+    const stdout = [
+      "",
+      "Question:",
+      "Answer:",
+      "",
+      "Question: What training courses do you offer?",
+      "Preview:",
+      "UX/UI Zero to Hero",
+      "Frontend development",
+      "",
+      "Question: What is the offer in your latest promotional image?",
+      "Preview:",
+      "Standard: BDT 30000",
+      "Business: BDT 50000",
+    ].join("\n");
+    const parsed = readPreviewAnswers(stdout);
+    expect(parsed.map((record) => record.question)).toEqual([
+      "What training courses do you offer?",
+      "What is the offer in your latest promotional image?",
+    ]);
+    expect(parsed[0]?.answer).toContain("Frontend development");
+    expect(launcherStatus(stdout, parsed.map((record) => record.question), 0)).toBe(0);
+    expect(launcherStatus("Question: What training courses do you offer?\nPreview:\n\nQuestion: What is the offer in your latest promotional image?\nPreview:\nStandard: BDT 30000", parsed.map((record) => record.question), 0)).toBe(1);
+    expect(launcherStatus(`${stdout}\nQuestion: What training courses do you offer?\nPreview:\nagain`, parsed.map((record) => record.question), 0)).toBe(1);
+    expect(launcherStatus(stdout, parsed.map((record) => record.question), 1)).toBe(1);
   });
 
   it("rejects private DNS answers and stops a redirect before connecting", async () => {

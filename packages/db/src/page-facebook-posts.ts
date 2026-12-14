@@ -70,6 +70,10 @@ function captionStatesOffer(message: string | undefined) {
   return /(?:bdt|taka|৳|\$)\s*\d|\d[\d,]*\s*(?:bdt|taka)/i.test(message ?? "");
 }
 
+function isPromotionalCaption(message: string | undefined) {
+  return /offer|promo|package|discount|deal|bundle|অফার|প্যাকেজ/i.test(message ?? "");
+}
+
 export function selectPagePosts(posts: GraphPost[], question: string) {
   const tokens = questionTokens(question).filter((token) => token.length > 3);
   const intent = replyIntent(question);
@@ -84,12 +88,18 @@ export function selectPagePosts(posts: GraphPost[], question: string) {
   if (!latest) return [];
   if (intent.latest && !intent.visual) return [latest.post];
   if (intent.visual) {
-    const stated = dated.filter((item) => captionStatesOffer(item.post.message));
-    if (stated[0]) return [stated[0].post];
+    const pricedPromotion = dated.filter((item) => isPromotionalCaption(item.post.message) && captionStatesOffer(item.post.message));
+    if (pricedPromotion[0]) return [pricedPromotion[0].post];
     const graphics = dated.filter((item) =>
       (item.post.attachments?.data ?? []).some((attachment) => imageSources(attachment).length > 0),
     );
-    return graphics[0] ? [graphics[0].post] : [];
+    const promotionalGraphics = graphics.filter((item) => isPromotionalCaption(item.post.message));
+    if (promotionalGraphics[0]) return [promotionalGraphics[0].post];
+    const imageOnly = graphics.filter((item) => !captionStatesOffer(item.post.message));
+    if (imageOnly[0]) return [imageOnly[0].post];
+    if (graphics[0]) return [graphics[0].post];
+    const promotion = dated.filter((item) => isPromotionalCaption(item.post.message));
+    return promotion[0] ? [promotion[0].post] : [];
   }
   const relevant = dated.filter((item) => {
     const caption = item.post.message?.toLowerCase() ?? "";

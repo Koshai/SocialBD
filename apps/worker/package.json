@@ -8,6 +8,7 @@
     "build": "tsc --noEmit",
     "start": "tsx src/index.ts",
     "live-fb01:preview": "tsx src/live-fb01-preview.ts",
+    "live-fb01:linode": "tsx src/live-fb01-linode.ts",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc --noEmit"
   },

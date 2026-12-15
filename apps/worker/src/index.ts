@@ -3,6 +3,7 @@ import "@socialbd/db";
 import { Queue, Worker } from "bullmq";
 import { Redis } from "ioredis";
 
+import { runCreativeSubmission } from "./creative-runner";
 import { processMetaInboxJob } from "./meta-inbox-job";
 import { processPublishJob, syncDueScheduledPosts } from "./publish-job";
 
@@ -46,8 +47,28 @@ inboxWorker.on("failed", (job, err) => {
   console.error(`[worker] Failed inbox job ${job?.id}`, err);
 });
 
+const creativeEnabled = process.env.CREATIVE_GENERATION_ENABLED === "true";
+const creativeImageWorker = creativeEnabled
+  ? new Worker<{ organizationId: string; jobId: string }>(
+      "creative-image",
+      async (job) => {
+        await runCreativeSubmission({ ...job.data, provider: { async submit() { throw new Error("Creative provider is disabled."); } } });
+      },
+      { connection, concurrency: 2 },
+    )
+  : null;
+const creativeVideoWorker = creativeEnabled
+  ? new Worker<{ organizationId: string; jobId: string }>(
+      "creative-video",
+      async (job) => {
+        await runCreativeSubmission({ ...job.data, provider: { async submit() { throw new Error("Creative provider is disabled."); } } });
+      },
+      { connection, concurrency: 1 },
+    )
+  : null;
+
 console.log(
-  `[worker] QueueOra worker listening on queues "${publishQueueName}" and "${inboxQueueName}"`,
+  `[worker] QueueOra worker listening on queues "${publishQueueName}" and "${inboxQueueName}"${creativeEnabled ? ', "creative-image", and "creative-video"' : ""}`,
 );
 
 async function enqueuePublish(postId: string) {
@@ -74,6 +95,8 @@ async function shutdown() {
   console.log("[worker] Shutting down…");
   await publishWorker.close();
   await inboxWorker.close();
+  await creativeImageWorker?.close();
+  await creativeVideoWorker?.close();
   await publishQueue.close();
   await connection.quit();
   process.exit(0);

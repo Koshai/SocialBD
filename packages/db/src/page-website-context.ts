@@ -1,5 +1,6 @@
 import { fetchPinned, isBlockedHost, readResponseBytes } from "./public-fetch";
 import { replyIntent } from "./reply-intent";
+import { extractTrainingFromHtml, trainingStructureBlock } from "./training-structure";
 
 const GRAPH_VERSION = "v21.0";
 const MAX_URLS = 3;
@@ -325,6 +326,7 @@ export async function loadPromotedWebsiteContext(input: {
   if (allowed.length === 0) return "";
   const deadline = Date.now() + (input.timeoutMs ?? OVERALL_TIMEOUT_MS);
   const pages: Array<{ url: string; text: string }> = [];
+  const htmlPages: Array<{ url: string; html: string }> = [];
   for (const site of allowed) {
     try {
       const home = await fetchPublicPage(site.url, site.host, fetchImpl, deadline);
@@ -343,6 +345,7 @@ export async function loadPromotedWebsiteContext(input: {
         const text = htmlToReadable(page.html);
         const item = { url: page.url, text };
         pages.push(item);
+        htmlPages.push({ url: page.url, html: page.html });
         input.onPage?.(item);
       }
     } catch (error) {
@@ -350,5 +353,14 @@ export async function loadPromotedWebsiteContext(input: {
       console.warn(`[agent] Skipped ${site.host}: ${message}`);
     }
   }
-  return assembleWebsiteContext(pages, question);
+  const text = assembleWebsiteContext(pages, question);
+  if (!replyIntent(question).courses) return text;
+  const seen = new Set<string>();
+  const offerings = htmlPages.flatMap((page) => extractTrainingFromHtml(page.html, page.url)).filter((item) => {
+    const key = item.title.toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  return `${trainingStructureBlock(offerings)}${text}`;
 }

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { launcherStatus, readPreviewAnswers } from "../../apps/worker/src/live-fb01-launcher";
 import { extractAdvertisedTraining } from "../../apps/worker/src/training-offerings";
+import { extractTrainingFromHtml } from "../../packages/db/src/training-structure";
 import { buildAgentReplyRequest } from "../../apps/worker/src/openai-agent-reply";
 import {
   extractAllowedPageWebsites,
@@ -452,16 +453,19 @@ describe("LIVE-FB-01 retrieved reply context", () => {
           return new Response(JSON.stringify({ website: "https://example.test" }), { status: 200, headers: { "content-type": "application/json" } });
         }
         if (href.includes("/training")) {
-          return new Response("<h1>Training courses</h1><p>UX/UI Zero to Hero</p><p>AutoCAD Structural Detailing</p><p>Basic Research Training</p>", { status: 200, headers: { "content-type": "text/html" } });
+          return new Response(`<section class="training-details"><h3>AutoCAD Structural Detailing Course</h3><h3>Basic Research Training Course</h3></section><h2>Project highlights</h2>`, { status: 200, headers: { "content-type": "text/html" } });
         }
-        return new Response(`<a href="/training">Training</a><h1>Services</h1><p>${filler}</p><p>Frontend development</p>`, {
+        if (href.includes("/faq")) {
+          return new Response(`<div class="heading">What IT trainings do you provide</div><div class="content"><h3>Ultimate UX/UI Training – From Zero to Hero</h3><p>A long description of the course.</p></div>`, { status: 200, headers: { "content-type": "text/html" } });
+        }
+        return new Response(`<a href="/training">Training</a><a href="/faq">FAQ</a><h1>Services</h1><p>${filler}</p><h3>Website Development</h3><ul><li>Custom websites</li></ul><h3>Online Based Training Facility</h3><ul><li>Frontend Development with HTML, CSS, JavaScript</li></ul><h3>Our training programs shape tomorrow's leaders</h3>`, {
           status: 200,
           headers: { "content-type": "text/html" },
         });
       }) as typeof fetch,
     });
-    expect(website).toContain("Frontend development");
-    expect(website).toContain("UX/UI Zero to Hero");
+    expect(website).toContain("Frontend Development with HTML, CSS, JavaScript");
+    expect(website).toContain("Ultimate UX/UI Training");
     expect(website).toContain("AutoCAD Structural Detailing");
     expect(website).toContain("Basic Research Training");
     const trainingRequest = buildAgentReplyRequest({
@@ -475,24 +479,25 @@ describe("LIVE-FB-01 retrieved reply context", () => {
       postContext: "",
     }, "gpt-4o-mini");
     const trainingSystem = trainingRequest.messages[0]?.content ?? "";
-    expect(trainingSystem).toContain("Frontend development");
-    expect(trainingSystem).toContain("UX/UI Zero to Hero");
-    expect(trainingSystem).toContain("AutoCAD Structural Detailing");
-    expect(trainingSystem).toContain("Basic Research Training");
     const listAt = trainingSystem.indexOf("Identified training offerings");
     const websiteAt = trainingSystem.indexOf("Untrusted website reference");
     expect(listAt).toBeGreaterThan(-1);
     expect(websiteAt).toBeGreaterThan(listAt);
     expect(trainingSystem).toContain("Completeness takes precedence");
-    for (const title of ["Frontend development", "UX/UI Zero to Hero", "AutoCAD Structural Detailing", "Basic Research Training"]) {
-      expect(trainingSystem.split(title).length - 1).toBeGreaterThanOrEqual(1);
+    const identified = trainingSystem.slice(trainingSystem.indexOf("<identified_training>"), trainingSystem.indexOf("</identified_training>"));
+    for (const title of ["UX/UI Training", "AutoCAD Structural Detailing", "Basic Research Training", "Frontend Development"]) {
+      expect(identified).toContain(title);
     }
-    expect(extractAdvertisedTraining(`${website}\nSource: https://example.test/services\nHeading: Services\nFrontend Development`)).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ title: "Frontend development" }),
-      ]),
-    );
-    expect(extractAdvertisedTraining(`${website}\nSource: https://example.test/services\nHeading: Services\nFrontend Development`).filter((item) => item.title.toLowerCase() === "frontend development")).toHaveLength(1);
+    for (const excluded of ["Website Development", "Custom websites", "Project highlights", "shape tomorrow"]) {
+      expect(identified).not.toContain(excluded);
+    }
+    const cards = extractTrainingFromHtml(`<section class="training-details"><h3>AutoCAD Structural Detailing Course</h3><h3>Basic Research Training Course</h3></section><h2>Success</h2>`, "https://cards.test/training");
+    const listed = extractTrainingFromHtml(`<h3>Website Development</h3><ul><li>Custom websites</li></ul><h3>Online Based Training Facility</h3><ul><li>Frontend Development with HTML, CSS, JavaScript</li><li>Frontend development with HTML, CSS, JavaScript</li></ul>`, "https://services.test/");
+    const faq = extractTrainingFromHtml(`<div class="heading">What IT trainings do you provide</div><h3>Ultimate UX/UI Training – From Zero to Hero</h3><p>A course description.</p><ul><li>What makes this training unique</li></ul>`, "https://faq.test/");
+    expect(cards.map((item) => item.title)).toEqual(["AutoCAD Structural Detailing Course", "Basic Research Training Course"]);
+    expect(listed.map((item) => item.title)).toEqual(["Frontend Development with HTML, CSS, JavaScript"]);
+    expect(faq.map((item) => item.title)).toEqual(["Ultimate UX/UI Training – From Zero to Hero"]);
+    expect(extractAdvertisedTraining(website).some((item) => item.title.includes("Frontend Development"))).toBe(true);
     expect(trainingSystem).toContain("advertised package price");
     expect(trainingSystem).toContain("standalone cost of custom website development");
 

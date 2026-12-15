@@ -1,3 +1,5 @@
+import { trainingReferenceSection } from "./training-offerings";
+
 type AgentReplyInput = {
   systemPrompt: string;
   language: string;
@@ -37,7 +39,7 @@ const ACCURACY_RULES = `Accuracy rules:
 - If the customer asks about a published promotional package, state its advertised package price. Include every package name, price, included material, condition, and validity date present in that caption or image.
 - When asked for the latest post, name that post and include its permalink when one was retrieved.
 - For a promotional image, use the caption when it already states the offer, and do not claim those details were read from the image. Use the image when the caption does not state the offer. A reel or video preview is not the promotional graphic. If the date is missing or not current, do not confirm the offer is still active.
-- For a training question, enumerate every distinct advertised training offering in the retrieved sections, including offerings on a services page.
+- For a training question, enumerate every item in the identified training offerings list. Completeness takes precedence over a short reply, including any 1–3 sentence preference.
 - Do not present an expired or undated promotion as a confirmed active offer.
 - Reply naturally and concisely in the customer's language when it is English or Bangla.`;
 
@@ -81,6 +83,7 @@ Tone preference: ${input.tone}
 ${languageHint}
 ${surface}
 ${ACCURACY_RULES}
+${trainingReferenceSection(input.incomingText, input.websiteContext ?? "")}
 ${website}
 ${posts}
 Reply with the message text only — no quotes or labels.`,

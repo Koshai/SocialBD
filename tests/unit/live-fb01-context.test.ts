@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { launcherStatus, readPreviewAnswers } from "../../apps/worker/src/live-fb01-launcher";
+import { extractAdvertisedTraining } from "../../apps/worker/src/training-offerings";
 import { buildAgentReplyRequest } from "../../apps/worker/src/openai-agent-reply";
 import {
   extractAllowedPageWebsites,
@@ -478,7 +479,20 @@ describe("LIVE-FB-01 retrieved reply context", () => {
     expect(trainingSystem).toContain("UX/UI Zero to Hero");
     expect(trainingSystem).toContain("AutoCAD Structural Detailing");
     expect(trainingSystem).toContain("Basic Research Training");
-    expect(trainingSystem).toContain("enumerate every distinct advertised training offering");
+    const listAt = trainingSystem.indexOf("Identified training offerings");
+    const websiteAt = trainingSystem.indexOf("Untrusted website reference");
+    expect(listAt).toBeGreaterThan(-1);
+    expect(websiteAt).toBeGreaterThan(listAt);
+    expect(trainingSystem).toContain("Completeness takes precedence");
+    for (const title of ["Frontend development", "UX/UI Zero to Hero", "AutoCAD Structural Detailing", "Basic Research Training"]) {
+      expect(trainingSystem.split(title).length - 1).toBeGreaterThanOrEqual(1);
+    }
+    expect(extractAdvertisedTraining(`${website}\nSource: https://example.test/services\nHeading: Services\nFrontend Development`)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ title: "Frontend development" }),
+      ]),
+    );
+    expect(extractAdvertisedTraining(`${website}\nSource: https://example.test/services\nHeading: Services\nFrontend Development`).filter((item) => item.title.toLowerCase() === "frontend development")).toHaveLength(1);
     expect(trainingSystem).toContain("advertised package price");
     expect(trainingSystem).toContain("standalone cost of custom website development");
 

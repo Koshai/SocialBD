@@ -7,6 +7,8 @@ import {
   getReplyAgentWithAccountById,
   isAllowedImageMimeType,
   listRecentPublishedPostsForAgent,
+  loadFacebookPagePosts,
+  questionNeedsImage,
   loadPromotedWebsiteContext,
   readOrganizationMedia,
   replyToComment,
@@ -36,7 +38,7 @@ async function loadPublishedPostContext(input: {
     return `${index + 1}. Published ${when}\n${caption}`;
   });
 
-  const images: Array<{ mimeType: string; base64: string }> = [];
+  const images: Array<{ mimeType: string; base64: string; caption: string; publishedAt: string; label: string }> = [];
   for (const row of posts) {
     if (images.length >= MAX_POST_IMAGES) break;
     if (!row.mediaPath || !row.mediaMimeType || !isAllowedImageMimeType(row.mediaMimeType)) {
@@ -49,6 +51,9 @@ async function loadPublishedPostContext(input: {
       images.push({
         mimeType: row.mediaMimeType,
         base64: buffer.toString("base64"),
+        caption: row.body.trim() || "(no caption)",
+        publishedAt: row.publishedAt ? row.publishedAt.toISOString() : "unknown time",
+        label: `QueueOra image ${images.length + 1}`,
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : "Could not read post image.";
@@ -56,10 +61,32 @@ async function loadPublishedPostContext(input: {
     }
   }
 
+  const queueora = lines.length
+    ? `QueueOra publishing history (supplementary; posts made outside QueueOra are not in this list):\n${lines.join("\n\n")}`
+    : "";
   return {
-    postContext: lines.join("\n\n"),
+    postContext: queueora,
     postImages: images,
   };
+}
+
+type ReplyImage = { mimeType: string; base64: string; caption?: string; publishedAt?: string; label?: string };
+
+/** Graph images are used only when the question needs a picture and the caption did not already answer it. */
+export function assembleLivePostContext(input: {
+  question: string;
+  localContext: string;
+  localImages: ReplyImage[];
+  facebook: { text: string; images: ReplyImage[] } | null;
+}) {
+  const facebookText = input.facebook?.text
+    ? `Facebook Page posts retrieved from Meta (includes posts published outside QueueOra):\n${input.facebook.text}`
+    : "";
+  const postContext = [facebookText, input.localContext].filter(Boolean).join("\n\n");
+  const postImages = !questionNeedsImage(input.question)
+    ? []
+    : (input.facebook ? input.facebook.images : input.localImages).slice(0, MAX_POST_IMAGES);
+  return { postContext, postImages };
 }
 
 export async function processMetaInboxJob(eventId: string) {
@@ -117,25 +144,55 @@ export async function processMetaInboxJob(eventId: string) {
       providerAccountId: account.providerAccountId,
       accessToken: account.accessToken,
       platform: account.platform,
+      question: incoming,
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Page website lookup failed.";
     console.warn(`[worker] Page website context unavailable for ${eventId}: ${message}`);
   }
 
-  let postContext = "";
-  let postImages: Array<{ mimeType: string; base64: string }> = [];
+  let localContext = "";
+  let localImages: Array<{ mimeType: string; base64: string; caption?: string; publishedAt?: string; label?: string }> = [];
   try {
     const loaded = await loadPublishedPostContext({
       organizationId: account.organizationId,
       connectedAccountId: account.id,
     });
-    postContext = loaded.postContext;
-    postImages = loaded.postImages;
+    localContext = loaded.postContext;
+    localImages = loaded.postImages;
   } catch (error) {
     const message = error instanceof Error ? error.message : "Published post lookup failed.";
     console.warn(`[worker] Post context unavailable for ${eventId}: ${message}`);
   }
+
+  let facebook: { text: string; images: typeof localImages } | null = null;
+  try {
+    const loaded = await loadFacebookPagePosts({
+      pageId: account.providerAccountId,
+      accessToken: account.accessToken,
+      platform: account.platform,
+      question: incoming,
+    });
+    facebook = {
+      text: loaded.text,
+      images: loaded.images.map((image) => ({
+        mimeType: image.mimeType,
+        base64: image.base64,
+        caption: image.caption,
+        publishedAt: image.publishedAt,
+        label: image.label,
+      })),
+    };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Facebook post lookup failed.";
+    console.warn(`[worker] Facebook post context unavailable for ${eventId}: ${message}`);
+  }
+  const { postContext, postImages } = assembleLivePostContext({
+    question: incoming,
+    localContext,
+    localImages,
+    facebook,
+  });
 
   try {
     const replyText = await generateAgentReply({

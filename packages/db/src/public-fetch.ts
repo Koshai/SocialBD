@@ -26,16 +26,32 @@ export type LookupAddress = { address: string; family: number };
 
 type LookupFn = (hostname: string, options: { all: true; verbatim: true }) => Promise<LookupAddress[]>;
 
-export function isPrivateIp(address: string) {
-  const mapped = address.toLowerCase().replace(/^::ffff:/, "");
-  if (mapped.includes(":")) {
-    const v6 = mapped;
-    if (v6 === "::" || v6 === "::1") return true;
-    if (v6.startsWith("fe80:") || v6.startsWith("fc") || v6.startsWith("fd")) return true;
-    if (v6.startsWith("ff") || v6.startsWith("2001:db8")) return true;
-    return false;
-  }
-  const parts = mapped.split(".").map(Number);
+function expandIpv6(address: string): number[] | null {
+  const lower = address.toLowerCase().split("%")[0] ?? "";
+  const dotted = lower.match(/^(.*:)(\d{1,3}(?:\.\d{1,3}){3})$/);
+  const normalized = dotted
+    ? `${dotted[1]}${(() => {
+        const octets = dotted[2]?.split(".").map(Number) ?? [];
+        const hi = ((octets[0] ?? 0) << 8) | (octets[1] ?? 0);
+        const lo = ((octets[2] ?? 0) << 8) | (octets[3] ?? 0);
+        return `${hi.toString(16)}:${lo.toString(16)}`;
+      })()}`
+    : lower;
+  const halves = normalized.split("::");
+  if (halves.length > 2) return null;
+  const left = halves[0] ? halves[0].split(":") : [];
+  const right = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
+  const missing = halves.length === 2 ? 8 - left.length - right.length : 0;
+  if (missing < 0) return null;
+  const fields = halves.length === 2 ? [...left, ...Array(missing).fill("0"), ...right] : left;
+  if (fields.length !== 8) return null;
+  const parts = fields.map((field) => Number.parseInt(field || "0", 16));
+  if (parts.some((part) => Number.isNaN(part) || part > 0xffff)) return null;
+  return parts;
+}
+
+function isPrivateIpv4(address: string) {
+  const parts = address.split(".").map(Number);
   if (parts.length !== 4 || parts.some((part) => Number.isNaN(part) || part > 255)) return true;
   const [a, b] = parts;
   if (a === 10 || a === 127 || a === 0) return true;
@@ -51,6 +67,27 @@ export function isPrivateIp(address: string) {
   if (a === 203 && b === 0) return true;
   if (a !== undefined && a >= 224) return true;
   return false;
+}
+
+export function isPrivateIp(address: string) {
+  const raw = address.toLowerCase().replace(/^\[|\]$/g, "");
+  if (raw.includes(":")) {
+    const parts = expandIpv6(raw);
+    if (!parts) return true;
+    if (parts.every((part) => part === 0) || (parts.slice(0, 7).every((part) => part === 0) && parts[7] === 1)) return true;
+    const first = parts[0] ?? 0;
+    if (first >= 0xfe80 && first <= 0xfebf) return true;
+    if ((first & 0xfe00) === 0xfc00) return true;
+    if (first >= 0xff00) return true;
+    if (first === 0x2001 && parts[1] === 0x0db8) return true;
+    if (parts.slice(0, 5).every((part) => part === 0) && parts[5] === 0xffff) {
+      const hi = parts[6] ?? 0;
+      const lo = parts[7] ?? 0;
+      return isPrivateIpv4(`${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`);
+    }
+    return false;
+  }
+  return isPrivateIpv4(raw);
 }
 
 export async function resolvePublicAddress(hostname: string, lookupImpl?: LookupFn) {

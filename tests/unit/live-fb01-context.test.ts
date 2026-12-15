@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { launcherStatus, readPreviewAnswers } from "../../apps/worker/src/live-fb01-launcher";
 import { extractAdvertisedTraining } from "../../apps/worker/src/training-offerings";
 import { extractTrainingFromHtml } from "../../packages/db/src/training-structure";
+import { assembleLivePostContext } from "../../apps/worker/src/meta-inbox-job";
 import { buildAgentReplyRequest } from "../../apps/worker/src/openai-agent-reply";
 import {
   extractAllowedPageWebsites,
@@ -12,7 +13,7 @@ import {
   loadFacebookPagePosts,
   selectPagePosts,
 } from "../../packages/db/src/page-facebook-posts";
-import { fetchPinned, readResponseBytes, resolvePublicAddress } from "../../packages/db/src/public-fetch";
+import { fetchPinned, isPrivateIp, readResponseBytes, resolvePublicAddress } from "../../packages/db/src/public-fetch";
 import { rankInternalLinks } from "../../packages/db/src/page-website-context";
 
 const FILLER = `${"UX/UI design studio ".repeat(400)}`;
@@ -685,5 +686,85 @@ describe("LIVE-FB-01 retrieved reply context", () => {
     expect(withImage.length).toBeGreaterThan(textOnly.length * 2);
     expect(textOnly).not.toContain("image_url");
     expect(withImage).toContain("\"detail\":\"high\"");
+  });
+
+  it("keeps local history text and leaves ordinary and caption-sufficient requests image-free", () => {
+    const localImages = [{
+      mimeType: "image/jpeg",
+      base64: "local",
+      caption: "Local publishing photo",
+      publishedAt: "2026-02-01T00:00:00.000Z",
+      label: "QueueOra image 1",
+    }];
+    const localContext = "QueueOra publishing history (supplementary; posts made outside QueueOra are not in this list):\n1. Published 2026-02-01T00:00:00.000Z\nLocal publishing photo";
+    const ordinary = assembleLivePostContext({
+      question: "What services do you offer?",
+      localContext,
+      localImages,
+      facebook: null,
+    });
+    const ordinaryRequest = buildAgentReplyRequest({
+      systemPrompt: "assistant",
+      language: "en",
+      tone: "warm",
+      incomingText: "What services do you offer?",
+      channelName: "Example",
+      eventType: "messenger",
+      postContext: ordinary.postContext,
+      postImages: ordinary.postImages,
+    }, "gpt-4o-mini");
+    expect(ordinary.postContext).toContain("Local publishing photo");
+    expect(JSON.stringify(ordinaryRequest)).not.toContain("image_url");
+
+    const priced = assembleLivePostContext({
+      question: "What is the offer in your latest promotional image?",
+      localContext,
+      localImages,
+      facebook: { text: "Standard package: BDT 30000", images: [] },
+    });
+    expect(priced.postContext).toContain("BDT 30000");
+    expect(priced.postContext).toContain("QueueOra publishing history");
+    expect(priced.postImages).toEqual([]);
+
+    const fallback = assembleLivePostContext({
+      question: "What is the offer in your latest promotional image?",
+      localContext,
+      localImages,
+      facebook: null,
+    });
+    expect(fallback.postImages).toEqual(localImages);
+    const fallbackRequest = buildAgentReplyRequest({
+      systemPrompt: "assistant",
+      language: "en",
+      tone: "warm",
+      incomingText: "What is the offer in your latest promotional image?",
+      channelName: "Example",
+      eventType: "messenger",
+      postContext: fallback.postContext,
+      postImages: fallback.postImages,
+    }, "gpt-4o-mini");
+    const parts = fallbackRequest.messages[1]?.content;
+    expect(Array.isArray(parts)).toBe(true);
+    if (!Array.isArray(parts)) return;
+    expect(parts.some((part) => part.type === "text" && part.text.includes("Local publishing photo") && part.text.includes("2026-02-01"))).toBe(true);
+  });
+
+  it("rejects link-local and IPv4-mapped private addresses before connecting", async () => {
+    for (const address of ["fe90::1", "febf::1", "::ffff:10.0.0.1", "::ffff:a00:1", "::ffff:192.168.1.1"]) {
+      expect(isPrivateIp(address)).toBe(true);
+    }
+    expect(isPrivateIp("2606:4700:4700::1111")).toBe(false);
+    expect(isPrivateIp("::ffff:8.8.8.8")).toBe(false);
+    let connections = 0;
+    await expect(fetchPinned(new URL("https://example.test/"), {
+      maxBytes: 20,
+      deadline: Date.now() + 1000,
+      lookupImpl: async () => [{ address: "fe90::1", family: 6 }],
+      requestImpl: () => {
+        connections += 1;
+        throw new Error("should not connect");
+      },
+    })).rejects.toThrow(/Private/);
+    expect(connections).toBe(0);
   });
 });

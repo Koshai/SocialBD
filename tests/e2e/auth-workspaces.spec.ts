@@ -74,7 +74,16 @@ test("a forged organization id does not write into the other workspace", async (
   const other = await browser.newContext({ storageState: "tests/.auth/owner-b.json" });
   const otherPage = await other.newPage();
   await otherPage.goto("/dashboard");
-  await expect(otherPage.getByRole("combobox").first()).toHaveValue(orgB.id);
+  await expect
+    .poll(async () => {
+      const response = await otherPage.request.get("/api/auth/get-session");
+      if (!response.ok()) return "";
+      const body = (await response.json()) as {
+        session?: { activeOrganizationId?: string | null };
+      };
+      return body.session?.activeOrganizationId ?? "";
+    })
+    .toBe(orgB.id);
   const denied = await otherPage.request.get(`/api/ideas/${id}`, { maxRedirects: 0 });
   const type = denied.headers()["content-type"] ?? "";
   expect(denied.status(), type).toBe(404);

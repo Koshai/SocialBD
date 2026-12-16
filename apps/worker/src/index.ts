@@ -3,7 +3,8 @@ import "@socialbd/db";
 import { Queue, Worker } from "bullmq";
 import { Redis } from "ioredis";
 
-import { runCreativeSubmission } from "./creative-runner";
+import { creativeConsumersReady, recoverCreativeEnqueue } from "./creative-runner";
+import { recoverAbandonedCreativeSubmissions } from "@socialbd/db";
 import { processMetaInboxJob } from "./meta-inbox-job";
 import { processPublishJob, syncDueScheduledPosts } from "./publish-job";
 
@@ -47,28 +48,19 @@ inboxWorker.on("failed", (job, err) => {
   console.error(`[worker] Failed inbox job ${job?.id}`, err);
 });
 
-const creativeEnabled = process.env.CREATIVE_GENERATION_ENABLED === "true";
-const creativeImageWorker = creativeEnabled
-  ? new Worker<{ organizationId: string; jobId: string }>(
-      "creative-image",
-      async (job) => {
-        await runCreativeSubmission({ ...job.data, provider: { async submit() { throw new Error("Creative provider is disabled."); } } });
-      },
-      { connection, concurrency: 2 },
-    )
+const creativeReadiness = creativeConsumersReady(process.env);
+const creativeImageQueue = creativeReadiness.message.startsWith("Creative provider")
+  ? new Queue("creative-image", { connection })
   : null;
-const creativeVideoWorker = creativeEnabled
-  ? new Worker<{ organizationId: string; jobId: string }>(
-      "creative-video",
-      async (job) => {
-        await runCreativeSubmission({ ...job.data, provider: { async submit() { throw new Error("Creative provider is disabled."); } } });
-      },
-      { connection, concurrency: 1 },
-    )
+const creativeVideoQueue = creativeReadiness.message.startsWith("Creative provider")
+  ? new Queue("creative-video", { connection })
   : null;
+if (!creativeReadiness.ready && creativeReadiness.message.startsWith("Creative provider")) {
+  console.error(`[worker] ${creativeReadiness.message}`);
+}
 
 console.log(
-  `[worker] QueueOra worker listening on queues "${publishQueueName}" and "${inboxQueueName}"${creativeEnabled ? ', "creative-image", and "creative-video"' : ""}`,
+  `[worker] QueueOra worker listening on queues "${publishQueueName}" and "${inboxQueueName}"`,
 );
 
 async function enqueuePublish(postId: string) {
@@ -85,9 +77,22 @@ void syncDueScheduledPosts(enqueuePublish).catch((error: unknown) => {
   console.error("[worker] Initial due-post sync failed", error);
 });
 
+async function recoverCreativeWork() {
+  if (!creativeImageQueue || !creativeVideoQueue) return;
+  await recoverCreativeEnqueue({ image: creativeImageQueue, video: creativeVideoQueue });
+  await recoverAbandonedCreativeSubmissions();
+}
+
+void recoverCreativeWork().catch((error: unknown) => {
+  console.error("[worker] Initial creative recovery failed", error);
+});
+
 setInterval(() => {
   void syncDueScheduledPosts(enqueuePublish).catch((error: unknown) => {
     console.error("[worker] Due-post sync failed", error);
+  });
+  void recoverCreativeWork().catch((error: unknown) => {
+    console.error("[worker] Creative recovery failed", error);
   });
 }, pollIntervalMs);
 
@@ -95,8 +100,8 @@ async function shutdown() {
   console.log("[worker] Shutting down…");
   await publishWorker.close();
   await inboxWorker.close();
-  await creativeImageWorker?.close();
-  await creativeVideoWorker?.close();
+  await creativeImageQueue?.close();
+  await creativeVideoQueue?.close();
   await publishQueue.close();
   await connection.quit();
   process.exit(0);

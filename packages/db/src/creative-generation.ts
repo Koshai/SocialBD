@@ -173,6 +173,66 @@ export async function listUnenqueuedCreativeJobs(organizationId: string) {
   return result.rows.map(mapJob);
 }
 
+export async function listPendingCreativeEnqueueIntents() {
+  const result = await pool.query(
+    `select * from creative_job
+     where enqueue_intent_at is not null and enqueued_at is null and state = 'reserved'
+     order by enqueue_intent_at`,
+  );
+  return result.rows.map(mapJob);
+}
+
+export const CREATIVE_ATTEMPT_LEASE_MS = 120_000;
+
+export async function recoverAbandonedCreativeSubmissions(leaseMs = CREATIVE_ATTEMPT_LEASE_MS) {
+  const client = await pool.connect();
+  const recovered: string[] = [];
+  try {
+    await client.query("begin");
+    const abandoned = await client.query(
+      `select j.id, j.organization_id, a.id as attempt_id
+       from creative_job j
+       join creative_attempt a on a.job_id = j.id and a.organization_id = j.organization_id and a.finished_at is null
+       where j.state = 'running'
+         and a.started_at <= now() - ($1::bigint * interval '1 millisecond')
+         and not exists (
+           select 1 from creative_attempt newer
+           where newer.job_id = j.id and newer.finished_at is null
+             and newer.started_at > now() - ($1::bigint * interval '1 millisecond')
+         )
+       for update of j skip locked`,
+      [leaseMs],
+    );
+    for (const row of abandoned.rows) {
+      const jobId = String(row.id);
+      const organizationId = String(row.organization_id);
+      const updated = await client.query(
+        `update creative_job
+         set state = 'submission_unknown', error_code = 'submission_unknown', updated_at = now()
+         where id = $1 and organization_id = $2 and state = 'running'
+         returning id`,
+        [jobId, organizationId],
+      );
+      if (!updated.rows[0]) continue;
+      await client.query(
+        `update creative_attempt
+         set finished_at = now(), outcome = 'submission_unknown', error_code = 'lease_expired'
+         where id = $1 and organization_id = $2 and finished_at is null`,
+        [row.attempt_id, organizationId],
+      );
+      await transition(client, jobId, organizationId, "running", "submission_unknown", "attempt_lease_expired");
+      recovered.push(jobId);
+    }
+    await client.query("commit");
+    return recovered;
+  } catch (error) {
+    await client.query("rollback");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 export async function getCreativeJob(organizationId: string, jobId: string) {
   const result = await pool.query(
     `select * from creative_job where id = $1 and organization_id = $2`,

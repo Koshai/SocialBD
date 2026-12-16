@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
 import {
+  CREATIVE_SUBMISSION_TIMEOUT_MS,
   creativeConsumersReady,
   fakeCreativeProvider,
   recoverCreativeEnqueue,
@@ -19,6 +20,7 @@ import {
   getCreativeJob,
   listUnenqueuedCreativeJobs,
   markCreativeJobQueued,
+  recordCreativeSubmission,
   recoverAbandonedCreativeSubmissions,
   releaseCreativeReservation,
   settleCreativeReservation,
@@ -268,7 +270,8 @@ describe("creative generation foundation", () => {
     expect(await beginCreativeAttempt(organizationId, active.job.id)).not.toBeNull();
     const pool = new Pool({ connectionString: env.DATABASE_URL });
     await pool.query(
-      `update creative_attempt set started_at = now() - interval '10 minutes'
+      `update creative_attempt
+       set started_at = now() - interval '10 minutes', lease_expires_at = now() - interval '1 minute'
        where job_id = $1 and organization_id = $2`,
       [abandoned.job.id, organizationId],
     );
@@ -291,6 +294,175 @@ describe("creative generation foundation", () => {
     });
     expect(calls.count).toBe(0);
     expect(await recoverAbandonedCreativeSubmissions()).toEqual([]);
+  });
+
+  it("keeps a live submission past the lease and recovers only after renewal stops", async () => {
+    const organizationId = await organization();
+    await entitle(organizationId, 2, 5_000_000);
+    const live = await createGenerationJob({
+      organizationId,
+      kind: "image",
+      idempotencyKey: "live-lease",
+      request: { prompt: "still" },
+      quoteMicroUnits: 1000,
+      currency: "USD",
+      provider: "fake",
+      providerModel: "fake-image",
+    });
+    await markCreativeJobQueued(organizationId, live.job.id);
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const calls = { count: 0 };
+    const running = runCreativeSubmission({
+      organizationId,
+      jobId: live.job.id,
+      leaseMs: 80,
+      renewEveryMs: 20,
+      timeoutMs: CREATIVE_SUBMISSION_TIMEOUT_MS,
+      provider: {
+        async submit() {
+          calls.count += 1;
+          await gate;
+          return { providerJobId: "live-provider" };
+        },
+      },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    expect(await recoverAbandonedCreativeSubmissions(80)).not.toContain(live.job.id);
+    expect((await getCreativeJob(organizationId, live.job.id))?.state).toBe("running");
+    release();
+    expect(await running).toEqual({ submitted: true });
+    expect(calls.count).toBe(1);
+
+    const interrupted = await createGenerationJob({
+      organizationId,
+      kind: "video",
+      idempotencyKey: "interrupted-lease",
+      request: { prompt: "clip" },
+      quoteMicroUnits: 1000,
+      currency: "USD",
+      provider: "fake",
+      providerModel: "fake-video",
+    });
+    await markCreativeJobQueued(organizationId, interrupted.job.id);
+    const controller = new AbortController();
+    const hung = runCreativeSubmission({
+      organizationId,
+      jobId: interrupted.job.id,
+      signal: controller.signal,
+      leaseMs: 80,
+      renewEveryMs: 20,
+      timeoutMs: CREATIVE_SUBMISSION_TIMEOUT_MS,
+      provider: { async submit() { await new Promise(() => {}); return { providerJobId: "never" }; } },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    controller.abort();
+    expect(await hung).toEqual({ submitted: false });
+    const pool = new Pool({ connectionString: env.DATABASE_URL });
+    await pool.query(
+      `update creative_attempt set lease_expires_at = now() - interval '1 second'
+       where job_id = $1 and organization_id = $2 and finished_at is null`,
+      [interrupted.job.id, organizationId],
+    );
+    await pool.end();
+    expect(await recoverAbandonedCreativeSubmissions(80)).toContain(interrupted.job.id);
+    expect((await getCreativeJob(organizationId, interrupted.job.id))?.state).toBe("submission_unknown");
+    expect((await getCreativeJob(organizationId, interrupted.job.id))?.providerJobId).toBeNull();
+    expect(await releaseCreativeReservation(organizationId, interrupted.job.id)).toBe(false);
+    expect(await countCreativeAttempts(organizationId, interrupted.job.id)).toBe(1);
+  });
+
+  it("does not let a late response settle a recovered attempt", async () => {
+    const organizationId = await organization();
+    await entitle(organizationId, 2, 5_000_000);
+    const created = await createGenerationJob({
+      organizationId,
+      kind: "image",
+      idempotencyKey: "late",
+      request: { prompt: "still" },
+      quoteMicroUnits: 1000,
+      currency: "USD",
+      provider: "fake",
+      providerModel: "fake-image",
+    });
+    await markCreativeJobQueued(organizationId, created.job.id);
+    const started = await beginCreativeAttempt(organizationId, created.job.id);
+    expect(started).not.toBeNull();
+    const pool = new Pool({ connectionString: env.DATABASE_URL });
+    await pool.query(
+      `update creative_attempt set lease_expires_at = now() - interval '1 second'
+       where id = $1`,
+      [started?.attemptId],
+    );
+    await pool.end();
+    const [recovered, recorded] = await Promise.all([
+      recoverAbandonedCreativeSubmissions(),
+      recordCreativeSubmission({
+        organizationId,
+        jobId: created.job.id,
+        attemptId: started?.attemptId ?? "",
+        providerJobId: "late-provider",
+      }),
+    ]);
+    const job = await getCreativeJob(organizationId, created.job.id);
+    expect(["submission_unknown", "provider_pending"]).toContain(job?.state);
+    expect(await countCreativeAttempts(organizationId, created.job.id)).toBe(1);
+    expect(await beginCreativeAttempt(organizationId, created.job.id)).toBeNull();
+    expect(recorded.resubmitted === false || job?.state === "provider_pending").toBe(true);
+    if (job?.state === "submission_unknown") {
+      expect(recovered).toContain(created.job.id);
+      expect(job.providerJobId).toBeNull();
+      expect(await settleCreativeReservation({ organizationId, jobId: created.job.id, settledMicroUnits: 1000 })).toBe(false);
+    } else {
+      expect(job?.state).toBe("provider_pending");
+      expect(await settleCreativeReservation({ organizationId, jobId: created.job.id, settledMicroUnits: 1000 })).toBe(true);
+      expect(await settleCreativeReservation({ organizationId, jobId: created.job.id, settledMicroUnits: 1000 })).toBe(false);
+    }
+    expect(await recordCreativeSubmission({
+      organizationId,
+      jobId: created.job.id,
+      attemptId: started?.attemptId ?? "",
+      providerJobId: "later-still",
+    })).toEqual({ resubmitted: false });
+    const after = await getCreativeJob(organizationId, created.job.id);
+    expect(after?.providerJobId === null || after?.providerJobId === "late-provider").toBe(true);
+
+    const sequential = await createGenerationJob({
+      organizationId,
+      kind: "video",
+      idempotencyKey: "late-after",
+      request: { prompt: "clip" },
+      quoteMicroUnits: 1000,
+      currency: "USD",
+      provider: "fake",
+      providerModel: "fake-video",
+    });
+    await markCreativeJobQueued(organizationId, sequential.job.id);
+    const attempt = await beginCreativeAttempt(organizationId, sequential.job.id);
+    const expire = new Pool({ connectionString: env.DATABASE_URL });
+    await expire.query(
+      `update creative_attempt set lease_expires_at = now() - interval '1 second' where id = $1`,
+      [attempt?.attemptId],
+    );
+    const reservation = await expire.query(
+      `select status from creative_usage_reservation where job_id = $1 and organization_id = $2`,
+      [sequential.job.id, organizationId],
+    );
+    await expire.end();
+    expect(await recoverAbandonedCreativeSubmissions()).toContain(sequential.job.id);
+    expect(await recordCreativeSubmission({
+      organizationId,
+      jobId: sequential.job.id,
+      attemptId: attempt?.attemptId ?? "",
+      providerJobId: "too-late",
+    })).toEqual({ resubmitted: false });
+    expect((await getCreativeJob(organizationId, sequential.job.id))?.state).toBe("submission_unknown");
+    expect((await getCreativeJob(organizationId, sequential.job.id))?.providerJobId).toBeNull();
+    expect(await settleCreativeReservation({ organizationId, jobId: sequential.job.id, settledMicroUnits: 1000 })).toBe(false);
+    expect(reservation.rows[0]?.status).toBe("reserved");
+    expect(await releaseCreativeReservation(organizationId, sequential.job.id)).toBe(false);
   });
 
   it("does not start creative consumers when the provider is unconfigured", () => {

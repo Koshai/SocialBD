@@ -184,6 +184,27 @@ export async function listPendingCreativeEnqueueIntents() {
 
 export const CREATIVE_ATTEMPT_LEASE_MS = 120_000;
 
+export async function renewCreativeAttemptLease(input: {
+  organizationId: string;
+  jobId: string;
+  attemptId: string;
+  leaseMs?: number;
+}) {
+  const leaseMs = input.leaseMs ?? CREATIVE_ATTEMPT_LEASE_MS;
+  const result = await pool.query(
+    `update creative_attempt a
+     set lease_expires_at = now() + ($4::bigint * interval '1 millisecond')
+     where a.id = $1 and a.organization_id = $2 and a.job_id = $3 and a.finished_at is null
+       and exists (
+         select 1 from creative_job j
+         where j.id = a.job_id and j.organization_id = a.organization_id and j.state = 'running'
+       )
+     returning a.id`,
+    [input.attemptId, input.organizationId, input.jobId, leaseMs],
+  );
+  return Boolean(result.rows[0]);
+}
+
 export async function recoverAbandonedCreativeSubmissions(leaseMs = CREATIVE_ATTEMPT_LEASE_MS) {
   const client = await pool.connect();
   const recovered: string[] = [];
@@ -194,12 +215,7 @@ export async function recoverAbandonedCreativeSubmissions(leaseMs = CREATIVE_ATT
        from creative_job j
        join creative_attempt a on a.job_id = j.id and a.organization_id = j.organization_id and a.finished_at is null
        where j.state = 'running'
-         and a.started_at <= now() - ($1::bigint * interval '1 millisecond')
-         and not exists (
-           select 1 from creative_attempt newer
-           where newer.job_id = j.id and newer.finished_at is null
-             and newer.started_at > now() - ($1::bigint * interval '1 millisecond')
-         )
+         and coalesce(a.lease_expires_at, a.started_at + ($1::bigint * interval '1 millisecond')) <= now()
        for update of j skip locked`,
       [leaseMs],
     );
@@ -207,18 +223,24 @@ export async function recoverAbandonedCreativeSubmissions(leaseMs = CREATIVE_ATT
       const jobId = String(row.id);
       const organizationId = String(row.organization_id);
       const updated = await client.query(
-        `update creative_job
+        `update creative_job j
          set state = 'submission_unknown', error_code = 'submission_unknown', updated_at = now()
-         where id = $1 and organization_id = $2 and state = 'running'
-         returning id`,
-        [jobId, organizationId],
+         where j.id = $1 and j.organization_id = $2 and j.state = 'running'
+           and exists (
+             select 1 from creative_attempt a
+             where a.id = $3 and a.organization_id = j.organization_id and a.finished_at is null
+               and coalesce(a.lease_expires_at, a.started_at + ($4::bigint * interval '1 millisecond')) <= now()
+           )
+         returning j.id`,
+        [jobId, organizationId, row.attempt_id, leaseMs],
       );
       if (!updated.rows[0]) continue;
       await client.query(
         `update creative_attempt
          set finished_at = now(), outcome = 'submission_unknown', error_code = 'lease_expired'
-         where id = $1 and organization_id = $2 and finished_at is null`,
-        [row.attempt_id, organizationId],
+         where id = $1 and organization_id = $2 and finished_at is null
+           and coalesce(lease_expires_at, started_at + ($3::bigint * interval '1 millisecond')) <= now()`,
+        [row.attempt_id, organizationId, leaseMs],
       );
       await transition(client, jobId, organizationId, "running", "submission_unknown", "attempt_lease_expired");
       recovered.push(jobId);
@@ -266,8 +288,9 @@ export async function beginCreativeAttempt(organizationId: string, jobId: string
     }
     const attemptId = randomUUID();
     await client.query(
-      `insert into creative_attempt (id, job_id, organization_id) values ($1,$2,$3)`,
-      [attemptId, jobId, organizationId],
+      `insert into creative_attempt (id, job_id, organization_id, lease_expires_at)
+       values ($1,$2,$3, now() + ($4::bigint * interval '1 millisecond'))`,
+      [attemptId, jobId, organizationId, CREATIVE_ATTEMPT_LEASE_MS],
     );
     await transition(client, jobId, organizationId, from, "running", "attempt_started");
     await client.query("commit");
@@ -295,31 +318,52 @@ export async function recordCreativeSubmission(input: {
       [input.jobId, input.organizationId],
     );
     const state = String(current.rows[0]?.state ?? "");
-    if (state === "submission_unknown" || state === "provider_pending" || current.rows[0]?.provider_job_id) {
+    const attempt = await client.query(
+      `select finished_at from creative_attempt where id = $1 and organization_id = $2 for update`,
+      [input.attemptId, input.organizationId],
+    );
+    if (
+      !attempt.rows[0]
+      || attempt.rows[0].finished_at
+      || state !== "running"
+      || current.rows[0]?.provider_job_id
+    ) {
       await client.query("commit");
       return { resubmitted: false };
     }
     if (input.unknown || !input.providerJobId) {
-      await client.query(
+      const updated = await client.query(
         `update creative_job set state = 'submission_unknown', error_code = 'submission_unknown', updated_at = now()
-         where id = $1 and organization_id = $2 and state = 'running'`,
+         where id = $1 and organization_id = $2 and state = 'running'
+         returning id`,
         [input.jobId, input.organizationId],
       );
+      if (!updated.rows[0]) {
+        await client.query("commit");
+        return { resubmitted: false };
+      }
       await client.query(
-        `update creative_attempt set finished_at = now(), outcome = 'submission_unknown' where id = $1 and organization_id = $2`,
+        `update creative_attempt set finished_at = now(), outcome = 'submission_unknown'
+         where id = $1 and organization_id = $2 and finished_at is null`,
         [input.attemptId, input.organizationId],
       );
       await transition(client, input.jobId, input.organizationId, "running", "submission_unknown", "ambiguous_submission");
       await client.query("commit");
       return { resubmitted: false };
     }
-    await client.query(
+    const accepted = await client.query(
       `update creative_job set state = 'provider_pending', provider_job_id = $3, updated_at = now()
-       where id = $1 and organization_id = $2 and state = 'running'`,
+       where id = $1 and organization_id = $2 and state = 'running' and provider_job_id is null
+       returning id`,
       [input.jobId, input.organizationId, input.providerJobId],
     );
+    if (!accepted.rows[0]) {
+      await client.query("commit");
+      return { resubmitted: false };
+    }
     await client.query(
-      `update creative_attempt set provider_job_id = $3, outcome = 'submitted' where id = $1 and organization_id = $2`,
+      `update creative_attempt set provider_job_id = $3, outcome = 'submitted'
+       where id = $1 and organization_id = $2 and finished_at is null`,
       [input.attemptId, input.organizationId, input.providerJobId],
     );
     await transition(client, input.jobId, input.organizationId, "running", "provider_pending", "provider_accepted");

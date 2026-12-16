@@ -6,5 +6,5 @@ export default async function SettingsPage() {
   const { organizationId, userId } = await requireActiveOrganization();
   const canInvite = await resolveCanPublishDirectly(userId, organizationId);
 
-  return <WorkspaceSettings canInvite={canInvite} />;
+  return <WorkspaceSettings canInvite={canInvite} canEditBrandKit={canInvite} />;
 }

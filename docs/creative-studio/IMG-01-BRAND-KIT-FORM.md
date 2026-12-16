@@ -1,6 +1,6 @@
 # IMG-01 Brand Kit settings form
 
-Specification only. No settings screen is implemented in this package. Visual work stays blocked until the owner approves a design reference or records an explicit design waiver.
+The owner approved the existing QueueOra dashboard styling for this form on 2026-12-16. Formal Figma pixel-perfect certification is deferred. See `IMG-01-DESIGN-WAIVER.md`. This screen is not a Figma-fidelity implementation.
 
 ## Placement
 

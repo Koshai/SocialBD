@@ -23,6 +23,8 @@ export type IdeaGalleryPickerProps = {
   selected: IdeaGallerySelection;
   onSelect: (selection: IdeaGallerySelection) => void;
   disabled?: boolean;
+  /** Brand Kit chooses an existing workspace image. Ideas keeps starter images and upload. */
+  mode?: "full" | "workspace";
 };
 
 type GalleryTab = "starter" | "workspace";
@@ -33,10 +35,11 @@ type WorkspaceImagePreview = {
   previewUrl: string;
 };
 
-export function IdeaGalleryPicker({ selected, onSelect, disabled }: IdeaGalleryPickerProps) {
+export function IdeaGalleryPicker({ selected, onSelect, disabled, mode = "full" }: IdeaGalleryPickerProps) {
   const { t } = usePreferences();
+  const workspaceOnly = mode === "workspace";
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [tab, setTab] = useState<GalleryTab>("starter");
+  const [tab, setTab] = useState<GalleryTab>(workspaceOnly ? "workspace" : "starter");
   const [category, setCategory] = useState<IdeaGalleryCategory>(IDEA_GALLERY_CATEGORY_ORDER[0]);
   const [workspaceImages, setWorkspaceImages] = useState<WorkspaceGalleryImageJson[]>([]);
   const [gridLoading, setGridLoading] = useState(false);
@@ -70,7 +73,7 @@ export function IdeaGalleryPicker({ selected, onSelect, disabled }: IdeaGalleryP
     setGridLoading(true);
     setError(null);
 
-    const params = new URLSearchParams({ category });
+    const params = new URLSearchParams(workspaceOnly ? { category: "all" } : { category });
     if (debouncedSearch) {
       params.set("q", debouncedSearch);
     }
@@ -85,7 +88,7 @@ export function IdeaGalleryPicker({ selected, onSelect, disabled }: IdeaGalleryP
     }
 
     setWorkspaceImages(json.images as WorkspaceGalleryImageJson[]);
-  }, [category, debouncedSearch, t]);
+  }, [category, debouncedSearch, t, workspaceOnly]);
 
   useEffect(() => {
     if (tab === "workspace") {
@@ -227,6 +230,7 @@ export function IdeaGalleryPicker({ selected, onSelect, disabled }: IdeaGalleryP
 
   return (
     <div className="space-y-3">
+      {workspaceOnly ? null : (
       <div className="flex flex-wrap gap-2" role="tablist" aria-label={t("ideas.galleryTabLabel")}>
         <button
           type="button"
@@ -257,7 +261,9 @@ export function IdeaGalleryPicker({ selected, onSelect, disabled }: IdeaGalleryP
           {t("ideas.galleryTabMine")}
         </button>
       </div>
+      )}
 
+      {workspaceOnly ? null : (
       <label className="block space-y-1 text-sm">
         <span className="font-medium">{t("ideas.galleryCategory")}</span>
         <select
@@ -273,9 +279,11 @@ export function IdeaGalleryPicker({ selected, onSelect, disabled }: IdeaGalleryP
           ))}
         </select>
       </label>
+      )}
 
       {tab === "workspace" ? (
         <>
+          {workspaceOnly ? null : (
           <div className="space-y-3 rounded-lg border border-dashed border-border p-3">
             <div>
               <p className="text-sm font-medium">{t("ideas.galleryUploadTitle")}</p>
@@ -317,6 +325,7 @@ export function IdeaGalleryPicker({ selected, onSelect, disabled }: IdeaGalleryP
               </p>
             </div>
           </div>
+          )}
 
           <label className="block space-y-1 text-sm">
             <span className="font-medium">{t("ideas.gallerySearchLabel")}</span>
@@ -404,6 +413,7 @@ export function IdeaGalleryPicker({ selected, onSelect, disabled }: IdeaGalleryP
                       {image.name}
                     </span>
                   </button>
+                  {workspaceOnly ? null : (
                   <Button
                     type="button"
                     variant="outline"
@@ -417,6 +427,7 @@ export function IdeaGalleryPicker({ selected, onSelect, disabled }: IdeaGalleryP
                   >
                     {t("ideas.delete")}
                   </Button>
+                  )}
                 </li>
               );
             })}

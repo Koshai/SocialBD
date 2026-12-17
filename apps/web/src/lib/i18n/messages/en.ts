@@ -363,6 +363,13 @@ export const en = {
     save: "Save brief",
     saved: "Brief saved.",
     saveFailed: "Could not save the brief.",
+    generate: "Generate image",
+    estimate: "Estimate",
+    confirm: "Confirm generation",
+    quote: "Estimated cost",
+    waiting: "Waiting for the image provider.",
+    crop: "1.91:1 is generated as 16:9 and cropped later. It is not stretched.",
+    preview: "Generated scene",
   },
   brandKit: {
     title: "Brand Kit",

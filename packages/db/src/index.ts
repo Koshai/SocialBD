@@ -23,6 +23,7 @@ export * from "./page-website-context";
 export * from "./creative-generation";
 export * from "./brand-kit";
 export * from "./creative-brief";
+export * from "./image-generation";
 export * from "./training-structure";
 export * from "./public-fetch";
 export * from "./reply-intent";

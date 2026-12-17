@@ -6,13 +6,15 @@ import { Button, Card, CardDescription, CardTitle } from "@socialbd/ui";
 import { usePreferences } from "@/components/preferences/preferences-provider";
 import { authClient } from "@/lib/auth-client";
 
+import { BrandKitForm } from "./brand-kit-form";
 import { WorkspaceTeamInvite } from "./workspace-team-invite";
 
 type WorkspaceSettingsProps = {
   canInvite: boolean;
+  canEditBrandKit: boolean;
 };
 
-export function WorkspaceSettings({ canInvite }: WorkspaceSettingsProps) {
+export function WorkspaceSettings({ canInvite, canEditBrandKit }: WorkspaceSettingsProps) {
   const { t } = usePreferences();
   const { data: organizations, isPending } = authClient.useListOrganizations();
   const { data: activeOrganization } = authClient.useActiveOrganization();
@@ -52,6 +54,7 @@ export function WorkspaceSettings({ canInvite }: WorkspaceSettingsProps) {
       {activeOrganization ? (
         <WorkspaceTeamInvite organizationId={activeOrganization.id} canInvite={canInvite} />
       ) : null}
+      {activeOrganization ? <BrandKitForm canEdit={canEditBrandKit} /> : null}
     </div>
   );
 }

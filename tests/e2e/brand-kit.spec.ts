@@ -45,19 +45,51 @@ test("an owner saves, reloads, and edits the brand kit from the keyboard", async
   await expect(page.getByRole("status")).toHaveText("Brand kit saved.");
   await expect(page.getByLabel("Disclaimer")).toHaveValue("Updated disclaimer.");
   await expect(page.getByLabel("Prohibited phrase 1")).toHaveValue("গ্যারান্টি");
+  await expect(page.getByText("This uses the current dashboard styling.")).toHaveCount(0);
+
+  async function assertUncovered(target: import("@playwright/test").Locator) {
+    await target.evaluate((element) => element.scrollIntoView({ block: "nearest", inline: "nearest" }));
+    await target.focus();
+    const box = await target.boundingBox();
+    const viewport = page.viewportSize();
+    const header = await page.locator("header").boundingBox();
+    expect(box).toBeTruthy();
+    expect(viewport).toBeTruthy();
+    expect(header).toBeTruthy();
+    expect(box!.y).toBeGreaterThanOrEqual((header!.y + header!.height) - 1);
+    const nav = page.getByRole("navigation", { name: "Main navigation" });
+    if (await nav.isVisible()) {
+      const navBox = await nav.boundingBox();
+      expect(navBox).toBeTruthy();
+      expect(box!.y + box!.height).toBeLessThanOrEqual(navBox!.y + 1);
+    } else {
+      expect(box!.y + box!.height).toBeLessThanOrEqual(viewport!.height + 1);
+    }
+  }
+
+  async function capture(prefix: string) {
+    const slots = [
+      ["top", page.getByRole("button", { name: "Fixture A" })],
+      ["middle", page.getByLabel("Default CTA")],
+      ["bottom", page.getByRole("button", { name: "Save brand kit" })],
+    ] as const;
+    for (const [slot, target] of slots) {
+      await target.scrollIntoViewIfNeeded();
+      await assertUncovered(target);
+      await page.screenshot({
+        path: path.resolve(`docs/creative-studio/img-01-owner-review/${prefix}-${slot}.png`),
+      });
+    }
+  }
+
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await capture("desktop");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await capture("mobile");
 
   await page.getByLabel("Primary color", { exact: true }).fill("teal");
   await page.getByRole("button", { name: "Save brand kit" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "#RRGGBB" })).toBeVisible();
-
-  const kit = page.getByRole("heading", { name: "Brand Kit" }).locator("xpath=..");
-  await kit.screenshot({
-    path: path.resolve("docs/creative-studio/img-01-owner-review/desktop.png"),
-  });
-  await page.setViewportSize({ width: 390, height: 844 });
-  await kit.screenshot({
-    path: path.resolve("docs/creative-studio/img-01-owner-review/mobile.png"),
-  });
 });
 
 test("a member can read the brand kit and cannot save it", async ({ browser }) => {

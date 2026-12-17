@@ -336,7 +336,7 @@ export const en = {
   },
   brandKit: {
     title: "Brand Kit",
-    description: "Logo, colors, and default text for this workspace. This uses the current dashboard styling.",
+    description: "Logo, colors, and default text for this workspace.",
     logo: "Business logo",
     primary: "Primary color",
     secondary: "Secondary color",

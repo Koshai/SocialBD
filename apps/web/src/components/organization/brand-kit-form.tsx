@@ -166,7 +166,7 @@ export function BrandKitForm({ canEdit }: BrandKitFormProps) {
       <CardDescription>{t("brandKit.description")}</CardDescription>
       {loading ? <p className="mt-4 text-sm text-muted">{t("common.loading")}</p> : (
         <form
-          className="mt-4 space-y-4"
+          className="mt-4 space-y-4 [&_button]:scroll-mb-24 [&_button]:scroll-mt-28 [&_input]:scroll-mb-24 [&_input]:scroll-mt-28 [&_textarea]:scroll-mb-24 [&_textarea]:scroll-mt-28 md:[&_button]:scroll-mb-4 md:[&_input]:scroll-mb-4 md:[&_textarea]:scroll-mb-4"
           onSubmit={(event) => {
             event.preventDefault();
             if (canEdit) void save();

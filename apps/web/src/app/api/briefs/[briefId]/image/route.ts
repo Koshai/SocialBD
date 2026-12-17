@@ -12,9 +12,16 @@ function imageError(error: unknown) {
   throw error;
 }
 
+function ownerOnly(reader: { role: string }) {
+  if (reader.role === "owner") return null;
+  return NextResponse.json({ error: "Only the workspace owner can confirm image generation." }, { status: 403 });
+}
+
 export async function POST(_request: Request, context: RouteContext) {
   const reader = await requireBrandKitReader();
   if (reader instanceof NextResponse) return reader;
+  const denied = ownerOnly(reader);
+  if (denied) return denied;
   const { briefId } = await context.params;
   try {
     const estimate = await estimateImageGeneration(reader.organizationId, briefId);
@@ -22,6 +29,7 @@ export async function POST(_request: Request, context: RouteContext) {
       model: estimate.request.model,
       resolution: estimate.request.resolution,
       quoteMicroUnits: estimate.quoteMicroUnits,
+      quoteId: estimate.quoteId,
       currency: estimate.currency,
       providerAspect: estimate.request.providerAspect,
       cropPolicy: estimate.request.cropPolicy,
@@ -35,6 +43,8 @@ export async function POST(_request: Request, context: RouteContext) {
 export async function PUT(request: Request, context: RouteContext) {
   const reader = await requireBrandKitReader();
   if (reader instanceof NextResponse) return reader;
+  const denied = ownerOnly(reader);
+  if (denied) return denied;
   const { briefId } = await context.params;
   const body = await request.json();
   try {
@@ -42,8 +52,10 @@ export async function PUT(request: Request, context: RouteContext) {
       organizationId: reader.organizationId,
       briefId,
       userId: reader.userId,
+      role: reader.role,
       idempotencyKey: String(body.idempotencyKey ?? ""),
       quoteMicroUnits: Number(body.quoteMicroUnits),
+      quoteId: String(body.quoteId ?? ""),
     });
     return NextResponse.json({
       job: { id: result.job.id, state: result.job.state, quoteMicroUnits: result.job.quoteMicroUnits },

@@ -36,6 +36,7 @@ function selection(id: string | null): IdeaGallerySelection {
 function ImageGeneration({ briefId, aspectRatio }: { briefId: string; aspectRatio: string }) {
   const { t } = usePreferences();
   const [quote, setQuote] = useState<string | null>(null);
+  const [quoteId, setQuoteId] = useState<string | null>(null);
   const [cropPolicy, setCropPolicy] = useState<string | null>(null);
   const [jobState, setJobState] = useState<string | null>(null);
   const [errorCode, setErrorCode] = useState<string | null>(null);
@@ -52,6 +53,7 @@ function ImageGeneration({ briefId, aspectRatio }: { briefId: string; aspectRati
       return;
     }
     setQuote(String(body.quoteMicroUnits));
+    setQuoteId(typeof body.quoteId === "string" ? body.quoteId : null);
     setCropPolicy(body.cropPolicy ?? null);
   }
 
@@ -60,7 +62,7 @@ function ImageGeneration({ briefId, aspectRatio }: { briefId: string; aspectRati
     const response = await fetch(`/api/briefs/${briefId}/image`, {
       method: "PUT",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ idempotencyKey: key, quoteMicroUnits: Number(quote) }),
+      body: JSON.stringify({ idempotencyKey: key, quoteMicroUnits: Number(quote), quoteId }),
     });
     const body = await response.json();
     if (!response.ok) {

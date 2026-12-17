@@ -10,13 +10,16 @@ import { executeImageGeneration, imageProviderBinding } from "../../apps/worker/
 import {
   ImageGenerationError,
   assertPinnedImageModel,
+  actualImageMicroUnits,
   confirmImageGeneration,
   createCreativeBrief,
+  estimateImageGeneration,
   imageAspectPlan,
   loadImageJob,
   quoteImageMicroUnits,
   saveOrganizationMedia,
   scenePrompt,
+  updateCreativeBrief,
 } from "../../packages/db/src/index";
 import { acceptanceEnv, assertAcceptanceEnv } from "../harness/acceptance-env.mjs";
 
@@ -50,6 +53,17 @@ describe("image generation adapter", () => {
     });
     expect(() => assertPinnedImageModel("gemini-2.5-flash-image")).toThrow(ImageGenerationError);
     expect(quoteImageMicroUnits(1)).toBe(35520);
+    expect(actualImageMicroUnits({
+      promptTokensDetails: [
+        { modality: "TEXT", tokenCount: 1000 },
+        { modality: "IMAGE", tokenCount: 280 },
+      ],
+      candidatesTokensDetails: [
+        { modality: "IMAGE", tokenCount: 1120 },
+        { modality: "TEXT", tokenCount: 10 },
+      ],
+      thoughtsTokenCount: 20,
+    })).toBe(35745);
     const prompt = scenePrompt({
       productName: "মধু",
       description: "Mustard-flower honey.",
@@ -115,24 +129,45 @@ describe("image generation adapter", () => {
         response.setHeader("content-type", "application/json");
         response.end(JSON.stringify({
           responseId: "stub-response-1",
-          usageMetadata: { promptTokenCount: 1000, candidatesTokenCount: 1120 },
-          candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: frame } }] } }],
+          usageMetadata: {
+            promptTokenCount: 1280,
+            candidatesTokenCount: 1130,
+            thoughtsTokenCount: 20,
+            totalTokenCount: 2430,
+            promptTokensDetails: [
+              { modality: "TEXT", tokenCount: 1000 },
+              { modality: "IMAGE", tokenCount: 280 },
+            ],
+            candidatesTokensDetails: [
+              { modality: "IMAGE", tokenCount: 1120 },
+              { modality: "TEXT", tokenCount: 10 },
+            ],
+          },
+          candidates: [{
+            content: { role: "model", parts: [{ inlineData: { mimeType: "image/png", data: frame } }] },
+            finishReason: "STOP",
+          }],
         }));
       });
     });
+    const quoted = await estimateImageGeneration("cs01-org-a", brief.id);
     const first = await confirmImageGeneration({
       organizationId: "cs01-org-a",
       briefId: brief.id,
-      userId: "cs01-user-member-a",
+      userId: "cs01-user-owner-a",
+      role: "owner",
       idempotencyKey: `img03-${brief.id}`,
-      quoteMicroUnits: 35520,
+      quoteMicroUnits: quoted.quoteMicroUnits,
+      quoteId: quoted.quoteId,
     });
     const replay = await confirmImageGeneration({
       organizationId: "cs01-org-a",
       briefId: brief.id,
-      userId: "cs01-user-member-a",
+      userId: "cs01-user-owner-a",
+      role: "owner",
       idempotencyKey: `img03-${brief.id}`,
-      quoteMicroUnits: 35520,
+      quoteMicroUnits: quoted.quoteMicroUnits,
+      quoteId: quoted.quoteId,
     });
     expect(replay.job.id).toBe(first.job.id);
     expect(replay.replay).toBe(true);
@@ -160,8 +195,14 @@ describe("image generation adapter", () => {
     expect(JSON.stringify(bodies[0])).not.toContain("৳ ১৫০০");
     expect(JSON.stringify(bodies[0])).not.toContain("ISO nothing");
     expect(JSON.stringify(bodies[0])).not.toContain("tools");
-    const config = bodies[0].generationConfig as { imageConfig: { aspectRatio: string } };
-    expect(config.imageConfig.aspectRatio).toBe("16:9");
+    const config = bodies[0].generationConfig as { responseModalities: string[]; imageConfig: { aspectRatio: string; imageSize: string } };
+    expect(config.responseModalities).toEqual(["TEXT", "IMAGE"]);
+    expect(config.imageConfig).toEqual({ aspectRatio: "16:9", imageSize: "1K" });
+    const parts = (bodies[0].contents as Array<{ parts: Array<Record<string, unknown>> }>)[0].parts;
+    expect(parts.some((part) => (part.inlineData as { mimeType?: string } | undefined)?.mimeType === "image/png")).toBe(true);
+    expect(JSON.stringify(bodies[0])).not.toContain("inline_data");
+    const settled = await pool.query(`select settled_micro_units from creative_usage_reservation where job_id = $1`, [first.job.id]);
+    expect(String(settled.rows[0]?.settled_micro_units)).toBe("35745");
     const stored = await loadImageJob("cs01-org-a", first.job.id);
     expect(String(stored?.job.state)).toBe("succeeded");
     expect(String(stored?.scene.crop_policy)).toBe("generate_16_9_then_crop_to_1_91");
@@ -190,12 +231,15 @@ describe("image generation adapter", () => {
       visualStyle: "clean",
       productGalleryImageId: "img03-gallery-a",
     });
+    const missingQuote = await estimateImageGeneration("cs01-org-a", brief.id);
     const missing = await confirmImageGeneration({
       organizationId: "cs01-org-a",
       briefId: brief.id,
-      userId: "cs01-user-member-a",
+      userId: "cs01-user-owner-a",
+      role: "owner",
       idempotencyKey: randomUUID(),
-      quoteMicroUnits: quoteImageMicroUnits(1),
+      quoteMicroUnits: missingQuote.quoteMicroUnits,
+      quoteId: missingQuote.quoteId,
     });
     await executeImageGeneration({
       organizationId: "cs01-org-a",
@@ -205,12 +249,15 @@ describe("image generation adapter", () => {
     });
     expect(String((await loadImageJob("cs01-org-a", missing.job.id))?.job.state)).toBe("failed");
 
+    const unknownQuote = await estimateImageGeneration("cs01-org-a", brief.id);
     const unknown = await confirmImageGeneration({
       organizationId: "cs01-org-a",
       briefId: brief.id,
-      userId: "cs01-user-member-a",
+      userId: "cs01-user-owner-a",
+      role: "owner",
       idempotencyKey: randomUUID(),
-      quoteMicroUnits: quoteImageMicroUnits(1),
+      quoteMicroUnits: unknownQuote.quoteMicroUnits,
+      quoteId: unknownQuote.quoteId,
     });
     await executeImageGeneration({
       organizationId: "cs01-org-a",
@@ -233,15 +280,24 @@ describe("image generation adapter", () => {
       response.end(JSON.stringify({
         responseId: "stub-moderation",
         promptFeedback: { blockReason: "SAFETY" },
-        usageMetadata: { promptTokenCount: 40, candidatesTokenCount: 0 },
+        usageMetadata: {
+          promptTokenCount: 40,
+          candidatesTokenCount: 0,
+          thoughtsTokenCount: 0,
+          promptTokensDetails: [{ modality: "TEXT", tokenCount: 40 }],
+          candidatesTokensDetails: [],
+        },
       }));
     });
+    const blockedQuote = await estimateImageGeneration("cs01-org-a", brief.id);
     const blocked = await confirmImageGeneration({
       organizationId: "cs01-org-a",
       briefId: brief.id,
-      userId: "cs01-user-member-a",
+      userId: "cs01-user-owner-a",
+      role: "owner",
       idempotencyKey: randomUUID(),
-      quoteMicroUnits: quoteImageMicroUnits(1),
+      quoteMicroUnits: blockedQuote.quoteMicroUnits,
+      quoteId: blockedQuote.quoteId,
     });
     await executeImageGeneration({
       organizationId: "cs01-org-a",
@@ -264,6 +320,66 @@ describe("image generation adapter", () => {
       [blocked.job.id],
     );
     expect(row.rows[0]).toMatchObject({ state: "failed", error_code: "moderation", status: "settled" });
+    await pool.end();
+  });
+
+  it("does not reserve when a member confirms or the quoted snapshot changed", async () => {
+    const bytes = await png(16, 16);
+    const saved = await saveOrganizationMedia({ organizationId: "cs01-org-a", buffer: bytes, mimeType: "image/png" });
+    const pool = new Pool({ connectionString: env.DATABASE_URL });
+    await pool.query(
+      `insert into workspace_gallery_image (
+         id, organization_id, uploaded_by_user_id, name, category, media_path, media_mime_type, created_at
+       ) values ('img03-gallery-auth', 'cs01-org-a', 'cs01-user-owner-a', 'IMG03 auth', 'product', $1, 'image/png', now())
+       on conflict (id) do update set media_path = excluded.media_path`,
+      [saved.relativePath],
+    );
+    const brief = await createCreativeBrief({
+      organizationId: "cs01-org-a",
+      userId: "cs01-user-owner-a",
+      productName: "মধু",
+      price: "৳ ১৫০০",
+      aspectRatio: "1:1",
+      language: "bn",
+      visualStyle: "clean",
+      productGalleryImageId: "img03-gallery-auth",
+    });
+    const quote = await estimateImageGeneration("cs01-org-a", brief.id);
+    const memberKey = randomUUID();
+    await expect(confirmImageGeneration({
+      organizationId: "cs01-org-a",
+      briefId: brief.id,
+      userId: "cs01-user-member-a",
+      role: "member",
+      idempotencyKey: memberKey,
+      quoteMicroUnits: quote.quoteMicroUnits,
+      quoteId: quote.quoteId,
+    })).rejects.toMatchObject({ status: 403 });
+    await updateCreativeBrief({
+      id: brief.id,
+      organizationId: "cs01-org-a",
+      productName: "Changed honey",
+      price: "৳ ১৫০০",
+      aspectRatio: "1:1",
+      language: "bn",
+      visualStyle: "clean",
+      productGalleryImageId: "img03-gallery-auth",
+    });
+    const staleKey = randomUUID();
+    await expect(confirmImageGeneration({
+      organizationId: "cs01-org-a",
+      briefId: brief.id,
+      userId: "cs01-user-owner-a",
+      role: "owner",
+      idempotencyKey: staleKey,
+      quoteMicroUnits: quote.quoteMicroUnits,
+      quoteId: quote.quoteId,
+    })).rejects.toMatchObject({ status: 409 });
+    const jobs = await pool.query(
+      `select count(*)::int as n from creative_job where idempotency_key = any($1::text[])`,
+      [[memberKey, staleKey]],
+    );
+    expect(jobs.rows[0]?.n).toBe(0);
     await pool.end();
   });
 });

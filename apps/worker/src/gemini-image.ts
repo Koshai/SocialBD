@@ -15,9 +15,15 @@ import {
 
 import { runCreativeSubmission } from "./creative-runner";
 
+type Usage = {
+  promptTokensDetails?: Array<{ modality?: string; tokenCount?: number }>;
+  candidatesTokensDetails?: Array<{ modality?: string; tokenCount?: number }>;
+  thoughtsTokenCount?: number;
+};
+
 type Stash =
-  | { kind: "image"; png: Buffer; inputTokens: number; outputTokens: number; responseId: string }
-  | { kind: "moderation"; inputTokens: number; outputTokens: number; responseId: string };
+  | { kind: "image"; png: Buffer; usage: Usage; responseId: string }
+  | { kind: "moderation"; usage: Usage; responseId: string };
 
 const stash = new Map<string, Stash>();
 
@@ -75,12 +81,12 @@ export async function executeImageGeneration(input: {
           const image = await getWorkspaceGalleryImage(imageId, input.organizationId);
           if (!image) throw new Error("image_missing");
           const bytes = await readOrganizationMedia(image.mediaPath);
-          parts.push({ inline_data: { mime_type: image.mediaMimeType, data: bytes.toString("base64") } });
+          parts.push({ inlineData: { mimeType: image.mediaMimeType, data: bytes.toString("base64") } });
         }
         const body = {
           contents: [{ role: "user", parts }],
           generationConfig: {
-            responseModalities: ["IMAGE"],
+            responseModalities: ["TEXT", "IMAGE"],
             imageConfig: { aspectRatio: request.providerAspect, imageSize: "1K" },
           },
         };
@@ -101,24 +107,24 @@ export async function executeImageGeneration(input: {
         const payload = (await response.json()) as {
           responseId?: string;
           promptFeedback?: { blockReason?: string };
-          usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number };
+          usageMetadata?: Usage;
           candidates?: Array<{ content?: { parts?: Array<{ inlineData?: { data?: string; mimeType?: string } }> } }>;
         };
         const responseId = payload.responseId?.trim() ?? "";
-        const inputTokens = Number(payload.usageMetadata?.promptTokenCount ?? 0);
-        const outputTokens = Number(payload.usageMetadata?.candidatesTokenCount ?? 0);
-        if (!responseId) return { unknown: true as const };
+        const usage = payload.usageMetadata;
+        if (!responseId || !usage?.promptTokensDetails) return { unknown: true as const };
         if (payload.promptFeedback?.blockReason) {
-          stash.set(input.jobId, { kind: "moderation", inputTokens, outputTokens, responseId });
+          stash.set(input.jobId, { kind: "moderation", usage, responseId });
           return { providerJobId: responseId };
         }
         const encoded = payload.candidates?.[0]?.content?.parts?.find((part) => part.inlineData?.data)?.inlineData;
-        if (!encoded?.data || encoded.mimeType !== "image/png") return { unknown: true as const };
+        if (!encoded?.data || encoded.mimeType !== "image/png" || !usage.candidatesTokensDetails) {
+          return { unknown: true as const };
+        }
         stash.set(input.jobId, {
           kind: "image",
           png: Buffer.from(encoded.data, "base64"),
-          inputTokens,
-          outputTokens,
+          usage,
           responseId,
         });
         return { providerJobId: responseId };
@@ -129,7 +135,9 @@ export async function executeImageGeneration(input: {
     if (!submission.submitted) return { called, submitted: false as const };
     const stored = stash.get(input.jobId);
     if (!stored) return { called, submitted: true as const };
-    const settledMicroUnits = actualImageMicroUnits(stored.inputTokens, stored.outputTokens);
+    const settledMicroUnits = actualImageMicroUnits(stored.usage);
+    const inputTokens = (stored.usage.promptTokensDetails ?? []).reduce((sum, row) => sum + Number(row.tokenCount ?? 0), 0);
+    const outputTokens = (stored.usage.candidatesTokensDetails ?? []).reduce((sum, row) => sum + Number(row.tokenCount ?? 0), 0);
     if (stored.kind === "moderation") {
       await finishImageProviderResult({
         organizationId: input.organizationId,
@@ -159,8 +167,8 @@ export async function executeImageGeneration(input: {
           height: saved.height,
           providerAspect: request.providerAspect,
           cropPolicy: request.cropPolicy,
-          inputTokens: stored.inputTokens,
-          outputTokens: stored.outputTokens,
+          inputTokens,
+          outputTokens,
         },
       });
       if (!finished) await removeUnassociatedMedia(saved.relativePath, input.organizationId);

@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 import { pool } from "./db";
 import { getCreativeBrief } from "./creative-brief";
@@ -127,7 +127,23 @@ async function ownedImage(organizationId: string, imageId: string | null) {
   if (!image) throw new ImageGenerationError("Image was not found.", 404);
   const bytes = await readOrganizationMedia(image.mediaPath);
   const validated = await validateImageBytes(bytes, image.mediaMimeType);
-  return { id: image.id, mimeType: validated.mimeType, bytes };
+  return {
+    id: image.id,
+    mimeType: validated.mimeType,
+    bytes,
+    sha256: createHash("sha256").update(bytes).digest("hex"),
+  };
+}
+
+function canonical(value: unknown): string {
+  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
+  const record = value as Record<string, unknown>;
+  return `{${Object.keys(record).sort().map((key) => `${JSON.stringify(key)}:${canonical(record[key])}`).join(",")}}`;
+}
+
+export function quoteFingerprint(snapshot: Record<string, unknown>) {
+  return createHash("sha256").update(canonical(snapshot)).digest("hex");
 }
 
 export async function estimateImageGeneration(organizationId: string, briefId: string) {
@@ -138,6 +154,32 @@ export async function estimateImageGeneration(organizationId: string, briefId: s
   const product = await ownedImage(organizationId, brief.productGalleryImageId);
   const reference = await ownedImage(organizationId, brief.referenceGalleryImageId);
   const prompt = scenePrompt(brief);
+  const quoteMicroUnits = quoteImageMicroUnits((product ? 1 : 0) + (reference ? 1 : 0));
+  const snapshot = {
+    briefId: brief.id,
+    productName: brief.productName,
+    description: brief.description,
+    facts: brief.facts,
+    audience: brief.audience,
+    offer: brief.offer,
+    price: brief.price,
+    certifications: brief.certifications,
+    cta: brief.effectiveCta,
+    disclaimer: brief.effectiveDisclaimer,
+    language: brief.language,
+    aspectRatio: brief.aspectRatio,
+    visualStyle: brief.visualStyle,
+    prompt,
+    productGalleryImageId: product?.id ?? null,
+    productSha256: product?.sha256 ?? null,
+    referenceGalleryImageId: reference?.id ?? null,
+    referenceSha256: reference?.sha256 ?? null,
+    model: PINNED_IMAGE_MODEL,
+    resolution: IMAGE_RESOLUTION,
+    providerAspect: plan.providerAspect,
+    cropPolicy: plan.cropPolicy,
+    quoteMicroUnits,
+  };
   const request: ImageRequest = {
     briefId: brief.id,
     model: PINNED_IMAGE_MODEL,
@@ -157,7 +199,8 @@ export async function estimateImageGeneration(organizationId: string, briefId: s
   };
   return {
     request,
-    quoteMicroUnits: quoteImageMicroUnits((product ? 1 : 0) + (reference ? 1 : 0)),
+    quoteMicroUnits,
+    quoteId: quoteFingerprint(snapshot),
     currency: "USD",
   };
 }
@@ -166,12 +209,21 @@ export async function confirmImageGeneration(input: {
   organizationId: string;
   briefId: string;
   userId: string;
+  role: string;
   idempotencyKey: string;
   quoteMicroUnits: number;
+  quoteId: string;
 }) {
+  if (input.role !== "owner") {
+    throw new ImageGenerationError("Only the workspace owner can confirm image generation.", 403);
+  }
   const estimate = await estimateImageGeneration(input.organizationId, input.briefId);
-  if (!Number.isInteger(input.quoteMicroUnits) || input.quoteMicroUnits !== estimate.quoteMicroUnits) {
-    throw new ImageGenerationError("Quote does not match the server estimate.", 409);
+  if (
+    !Number.isInteger(input.quoteMicroUnits)
+    || input.quoteMicroUnits !== estimate.quoteMicroUnits
+    || input.quoteId !== estimate.quoteId
+  ) {
+    throw new ImageGenerationError("Quote does not match the brief snapshot.", 409);
   }
   const created = await createGenerationJob({
     organizationId: input.organizationId,
@@ -310,8 +362,28 @@ export async function storeGeneratedPng(input: {
   return { ...saved, width: validated.width, height: validated.height };
 }
 
-export function actualImageMicroUnits(inputTokens: number, outputTokens: number) {
-  return Math.round((inputTokens * INPUT_MICRO_PER_TOKEN_X10) / 10 + outputTokens * OUTPUT_MICRO_PER_TOKEN);
+export type GeminiTokenDetail = { modality?: string; tokenCount?: number };
+
+function tokensFor(details: GeminiTokenDetail[] | undefined, modality: string) {
+  return (details ?? []).reduce((sum, row) => sum + (row.modality === modality ? Number(row.tokenCount ?? 0) : 0), 0);
+}
+
+/** Text and image input are $1.50 / 1M. Image output is $30 / 1M. Text and thinking output are $7.50 / 1M. */
+export function actualImageMicroUnits(usage: {
+  promptTokensDetails?: GeminiTokenDetail[];
+  candidatesTokensDetails?: GeminiTokenDetail[];
+  thoughtsTokenCount?: number;
+}) {
+  const input = tokensFor(usage.promptTokensDetails, "TEXT") + tokensFor(usage.promptTokensDetails, "IMAGE");
+  const textOut = tokensFor(usage.candidatesTokensDetails, "TEXT");
+  const imageOut = tokensFor(usage.candidatesTokensDetails, "IMAGE");
+  const thinking = Number(usage.thoughtsTokenCount ?? 0);
+  return Math.round(
+    (input * INPUT_MICRO_PER_TOKEN_X10) / 10
+    + (textOut * 75) / 10
+    + imageOut * OUTPUT_MICRO_PER_TOKEN
+    + (thinking * 75) / 10,
+  );
 }
 
 export type { CreativeJobRow };

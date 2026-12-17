@@ -33,6 +33,65 @@ function selection(id: string | null): IdeaGallerySelection {
   return { starterId: null, workspaceId: id };
 }
 
+function ImageGeneration({ briefId, aspectRatio }: { briefId: string; aspectRatio: string }) {
+  const { t } = usePreferences();
+  const [quote, setQuote] = useState<string | null>(null);
+  const [cropPolicy, setCropPolicy] = useState<string | null>(null);
+  const [jobState, setJobState] = useState<string | null>(null);
+  const [errorCode, setErrorCode] = useState<string | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [key] = useState(() => crypto.randomUUID());
+
+  async function estimate() {
+    setError(null);
+    const response = await fetch(`/api/briefs/${briefId}/image`, { method: "POST" });
+    const body = await response.json();
+    if (!response.ok) {
+      setError(body.error ?? t("brief.saveFailed"));
+      return;
+    }
+    setQuote(String(body.quoteMicroUnits));
+    setCropPolicy(body.cropPolicy ?? null);
+  }
+
+  async function confirm() {
+    setError(null);
+    const response = await fetch(`/api/briefs/${briefId}/image`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ idempotencyKey: key, quoteMicroUnits: Number(quote) }),
+    });
+    const body = await response.json();
+    if (!response.ok) {
+      setError(body.error ?? t("brief.saveFailed"));
+      return;
+    }
+    const status = await fetch(`/api/creative-jobs/${body.job.id}`);
+    const job = await status.json();
+    setJobState(job.job?.state ?? null);
+    setErrorCode(job.job?.errorCode ?? null);
+    setPreviewUrl(job.scene?.previewUrl ?? null);
+  }
+
+  return (
+    <div className="mt-4 space-y-3 border-t border-border pt-4">
+      <Button type="button" onClick={() => void estimate()}>{t("brief.generate")}</Button>
+      {quote ? (
+        <p className="text-sm">
+          {t("brief.quote")}: {quote} micro-USD
+          {aspectRatio === "1.91:1" || cropPolicy === "generate_16_9_then_crop_to_1_91" ? ` ${t("brief.crop")}` : ""}
+        </p>
+      ) : null}
+      {quote ? <Button type="button" onClick={() => void confirm()}>{t("brief.confirm")}</Button> : null}
+      {jobState ? <p role="status" className="text-sm">{jobState === "reserved" || jobState === "queued" ? t("brief.waiting") : jobState}</p> : null}
+      {errorCode ? <p role="alert" className="text-sm text-red-600">{errorCode}</p> : null}
+      {error ? <p role="alert" className="text-sm text-red-600">{error}</p> : null}
+      {previewUrl ? <img src={previewUrl} alt={t("brief.preview")} className="max-h-80 rounded-lg border border-border" /> : null}
+    </div>
+  );
+}
+
 export function AdvertisingBriefForm() {
   const { t } = usePreferences();
   const [briefs, setBriefs] = useState<BriefJson[]>([]);
@@ -225,6 +284,7 @@ export function AdvertisingBriefForm() {
           {saved ? <p role="status" className="text-sm text-primary">{t("brief.saved")}</p> : null}
           <Button type="submit">{t("brief.save")}</Button>
         </form>
+        {id ? <ImageGeneration briefId={id} aspectRatio={aspectRatio} /> : null}
       </Card>
     </div>
   );

@@ -1,0 +1,32 @@
+import { loadImageJob } from "@socialbd/db";
+import { NextResponse } from "next/server";
+
+import { requireBrandKitReader } from "@/lib/brand-kit-auth";
+
+type RouteContext = { params: Promise<{ jobId: string }> };
+
+export async function GET(_request: Request, context: RouteContext) {
+  const reader = await requireBrandKitReader();
+  if (reader instanceof NextResponse) return reader;
+  const { jobId } = await context.params;
+  const loaded = await loadImageJob(reader.organizationId, jobId);
+  if (!loaded) return NextResponse.json({ error: "Job was not found." }, { status: 404 });
+  const scene = loaded.scene;
+  return NextResponse.json({
+    job: {
+      id: String(loaded.job.id),
+      state: String(loaded.job.state),
+      errorCode: loaded.job.error_code == null ? null : String(loaded.job.error_code),
+      quoteMicroUnits: String(loaded.job.quote_micro_units),
+      settledMicroUnits: loaded.job.settled_micro_units == null ? null : String(loaded.job.settled_micro_units),
+    },
+    scene: scene
+      ? {
+          previewUrl: `/api/media/${scene.storage_path}`,
+          width: scene.width,
+          height: scene.height,
+          cropPolicy: String(scene.crop_policy),
+        }
+      : null,
+  });
+}

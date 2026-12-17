@@ -9,6 +9,10 @@ export function useDashboardPageMeta() {
   const pathname = usePathname();
   const { t } = usePreferences();
 
+  if (pathname === "/dashboard/briefs") {
+    return { title: t("brief.title"), description: t("brief.description") };
+  }
+
   if (pathname === "/dashboard/workspaces/new") {
     return {
       title: t("nav.newWorkspace"),

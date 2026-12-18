@@ -27,7 +27,15 @@ export default defineConfig({
     url: `http://127.0.0.1:${APP_PORT}/login`,
     reuseExistingServer: false,
     timeout: 120_000,
-    env,
+    env: {
+      ...env,
+      CREATIVE_GENERATION_ENABLED: "true",
+      CREATIVE_PROVIDER: "gemini",
+      CREATIVE_IMAGE_MODEL: "gemini-nano-banana-2.1",
+      CREATIVE_IMAGE_PROVIDER_BOUND: "true",
+      GEMINI_API_KEY: "cs01-image-stub-key",
+      GEMINI_IMAGE_STUB_URL: "http://127.0.0.1:3011/api/img03-live-stub",
+    },
   },
   projects: [
     { name: "setup", testMatch: /auth\.setup\.ts/ },

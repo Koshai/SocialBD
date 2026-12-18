@@ -4,6 +4,7 @@ import { Queue, Worker } from "bullmq";
 import { Redis } from "ioredis";
 
 import { creativeConsumersReady, recoverCreativeEnqueue } from "./creative-runner";
+import { executeImageGeneration, geminiImageEndpoint } from "./gemini-image";
 import { recoverAbandonedCreativeSubmissions } from "@socialbd/db";
 import { processMetaInboxJob } from "./meta-inbox-job";
 import { processPublishJob, syncDueScheduledPosts } from "./publish-job";
@@ -49,13 +50,28 @@ inboxWorker.on("failed", (job, err) => {
 });
 
 const creativeReadiness = creativeConsumersReady(process.env);
-const creativeImageQueue = creativeReadiness.message.startsWith("Creative provider")
-  ? new Queue("creative-image", { connection })
+const creativeQueues = creativeReadiness.message !== "Creative generation is disabled.";
+const creativeImageQueue = creativeQueues ? new Queue("creative-image", { connection }) : null;
+const creativeVideoQueue = creativeQueues ? new Queue("creative-video", { connection }) : null;
+const creativeImageWorker = creativeReadiness.ready && creativeImageQueue
+  ? new Worker<{ organizationId: string; jobId: string }>(
+      "creative-image",
+      async (job) => {
+        const endpoint = geminiImageEndpoint(process.env);
+        await executeImageGeneration({
+          organizationId: job.data.organizationId,
+          jobId: job.data.jobId,
+          apiKey: process.env.GEMINI_API_KEY ?? null,
+          endpoint: endpoint.toString(),
+          bound: endpoint.hostname !== "127.0.0.1",
+        });
+      },
+      { connection, concurrency: 2 },
+    )
   : null;
-const creativeVideoQueue = creativeReadiness.message.startsWith("Creative provider")
-  ? new Queue("creative-video", { connection })
-  : null;
-if (!creativeReadiness.ready && creativeReadiness.message.startsWith("Creative provider")) {
+if (creativeImageWorker) {
+  console.log(`[worker] Creative image consumer listening on queue "creative-image"`);
+} else if (creativeQueues) {
   console.error(`[worker] ${creativeReadiness.message}`);
 }
 
@@ -100,6 +116,7 @@ async function shutdown() {
   console.log("[worker] Shutting down…");
   await publishWorker.close();
   await inboxWorker.close();
+  await creativeImageWorker?.close();
   await creativeImageQueue?.close();
   await creativeVideoQueue?.close();
   await publishQueue.close();

@@ -36,13 +36,44 @@ function selection(id: string | null): IdeaGallerySelection {
 function ImageGeneration({ briefId, aspectRatio }: { briefId: string; aspectRatio: string }) {
   const { t } = usePreferences();
   const [quote, setQuote] = useState<string | null>(null);
+  const [estimatedUsd, setEstimatedUsd] = useState<string | null>(null);
+  const [actualUsd, setActualUsd] = useState<string | null>(null);
   const [quoteId, setQuoteId] = useState<string | null>(null);
   const [cropPolicy, setCropPolicy] = useState<string | null>(null);
+  const [jobId, setJobId] = useState<string | null>(null);
   const [jobState, setJobState] = useState<string | null>(null);
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [key] = useState(() => crypto.randomUUID());
+
+  function applyJob(body: { job?: { id?: string; state?: string; errorCode?: string | null; estimatedUsd?: string | null; actualUsd?: string | null } | null; scene?: { previewUrl?: string | null } | null }) {
+    setJobId(body.job?.id ?? null);
+    setJobState(body.job?.state ?? null);
+    setErrorCode(body.job?.errorCode ?? null);
+    setEstimatedUsd(body.job?.estimatedUsd ?? null);
+    setActualUsd(body.job?.actualUsd ?? null);
+    setPreviewUrl(body.scene?.previewUrl ?? null);
+  }
+
+  useEffect(() => {
+    let stopped = false;
+    async function refresh(id: string | null) {
+      const response = await fetch(id ? `/api/creative-jobs/${id}` : `/api/briefs/${briefId}/image`);
+      if (!response.ok) return;
+      const body = await response.json();
+      if (!stopped) applyJob(body);
+    }
+    void refresh(null);
+    const timer = window.setInterval(() => {
+      if (jobState && !["reserved", "queued", "running", "provider_pending"].includes(jobState)) return;
+      void refresh(jobId);
+    }, 1000);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+    };
+  }, [briefId, jobId, jobState]);
 
   async function estimate() {
     setError(null);
@@ -53,6 +84,7 @@ function ImageGeneration({ briefId, aspectRatio }: { briefId: string; aspectRati
       return;
     }
     setQuote(String(body.quoteMicroUnits));
+    setEstimatedUsd(typeof body.estimatedUsd === "string" ? body.estimatedUsd : null);
     setQuoteId(typeof body.quoteId === "string" ? body.quoteId : null);
     setCropPolicy(body.cropPolicy ?? null);
   }
@@ -69,11 +101,9 @@ function ImageGeneration({ briefId, aspectRatio }: { briefId: string; aspectRati
       setError(body.error ?? t("brief.saveFailed"));
       return;
     }
-    const status = await fetch(`/api/creative-jobs/${body.job.id}`);
-    const job = await status.json();
-    setJobState(job.job?.state ?? null);
-    setErrorCode(job.job?.errorCode ?? null);
-    setPreviewUrl(job.scene?.previewUrl ?? null);
+    setJobId(body.job.id);
+    setJobState(body.job.state ?? "queued");
+    setEstimatedUsd(body.job.estimatedUsd ?? estimatedUsd);
   }
 
   return (
@@ -81,12 +111,12 @@ function ImageGeneration({ briefId, aspectRatio }: { briefId: string; aspectRati
       <Button type="button" onClick={() => void estimate()}>{t("brief.generate")}</Button>
       {quote ? (
         <p className="text-sm">
-          {t("brief.quote")}: {quote} micro-USD
+          {t("brief.quote")}: {estimatedUsd ?? quote}
           {aspectRatio === "1.91:1" || cropPolicy === "generate_16_9_then_crop_to_1_91" ? ` ${t("brief.crop")}` : ""}
         </p>
       ) : null}
       {quote ? <Button type="button" onClick={() => void confirm()}>{t("brief.confirm")}</Button> : null}
-      {jobState ? <p role="status" className="text-sm">{jobState === "reserved" || jobState === "queued" ? t("brief.waiting") : jobState}</p> : null}
+      {jobState ? <p role="status" className="text-sm">{jobState === "reserved" || jobState === "queued" || jobState === "running" || jobState === "provider_pending" ? t("brief.waiting") : jobState}{actualUsd ? ` ${t("brief.actual")}: ${actualUsd}` : ""}</p> : null}
       {errorCode ? <p role="alert" className="text-sm text-red-600">{errorCode}</p> : null}
       {error ? <p role="alert" className="text-sm text-red-600">{error}</p> : null}
       {previewUrl ? <img src={previewUrl} alt={t("brief.preview")} className="max-h-80 rounded-lg border border-border" /> : null}

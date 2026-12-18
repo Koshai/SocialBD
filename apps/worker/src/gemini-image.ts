@@ -2,6 +2,8 @@ import {
   actualImageMicroUnits,
   assertGeneratedFrame,
   finishImageProviderResult,
+  creativeImageReady,
+  GEMINI_IMAGE_ENDPOINT,
   IMAGE_PROVIDER,
   loadImageJob,
   PINNED_IMAGE_MODEL,
@@ -28,15 +30,19 @@ type Stash =
 const stash = new Map<string, Stash>();
 
 export function imageProviderBinding(env: NodeJS.ProcessEnv) {
-  const bound = env.CREATIVE_IMAGE_PROVIDER_BOUND === "true"
-    && env.CREATIVE_GENERATION_ENABLED === "true"
-    && env.CREATIVE_PROVIDER === IMAGE_PROVIDER
-    && env.CREATIVE_IMAGE_MODEL === PINNED_IMAGE_MODEL
-    && Boolean(env.GEMINI_API_KEY?.trim());
-  return {
-    bound,
-    message: bound ? "Image provider binding is approved." : "Real image provider is not bound.",
-  };
+  const ready = creativeImageReady(env);
+  return { bound: ready.ready, message: ready.message };
+}
+
+export function geminiImageEndpoint(env: NodeJS.ProcessEnv) {
+  if (env.QUEUEORA_CS01 === "1") {
+    const stub = env.GEMINI_IMAGE_STUB_URL?.trim();
+    if (stub) {
+      const url = new URL(stub);
+      if (url.protocol === "http:" && url.hostname === "127.0.0.1" && url.port === "3011") return url;
+    }
+  }
+  return new URL(GEMINI_IMAGE_ENDPOINT);
 }
 
 function loopbackEndpoint(endpoint: string, bound: boolean) {

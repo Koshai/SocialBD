@@ -14,6 +14,38 @@ import { getWorkspaceGalleryImage } from "./workspace-gallery";
 export const PINNED_IMAGE_MODEL = "gemini-nano-banana-2.1";
 export const IMAGE_RESOLUTION = "1K";
 export const IMAGE_PROVIDER = "gemini";
+export const GEMINI_IMAGE_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models/gemini-nano-banana-2.1:generateContent";
+export const IMAGE_TRIAL_SUBMISSIONS = 5;
+export const IMAGE_TRIAL_BUDGET_MICRO = 1_000_000;
+
+export function usdFromMicro(micro: string | number | null | undefined) {
+  if (micro == null || micro === "") return null;
+  const amount = Number(micro) / 1_000_000;
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 6,
+  }).format(amount);
+}
+
+export function creativeImageReady(env: NodeJS.ProcessEnv) {
+  if (env.CREATIVE_GENERATION_ENABLED !== "true") {
+    return { ready: false as const, message: "Creative generation is disabled." };
+  }
+  const provider = env.CREATIVE_PROVIDER?.trim();
+  if (!provider) {
+    return { ready: false as const, message: "Creative provider is unavailable. Creative consumers were not started." };
+  }
+  const approved = provider === IMAGE_PROVIDER
+    && env.CREATIVE_IMAGE_PROVIDER_BOUND === "true"
+    && env.CREATIVE_IMAGE_MODEL === PINNED_IMAGE_MODEL
+    && Boolean(env.GEMINI_API_KEY?.trim());
+  if (!approved) {
+    return { ready: false as const, message: "Creative image provider is not approved." };
+  }
+  return { ready: true as const, message: "Creative image consumer is approved." };
+}
 
 const RETIRED_IMAGE_MODELS = new Set([
   "gemini-2.5-flash-image",
@@ -236,6 +268,17 @@ export async function confirmImageGeneration(input: {
     providerModel: PINNED_IMAGE_MODEL,
   });
   return { ...created, request: estimate.request };
+}
+
+export async function latestImageJob(organizationId: string, briefId: string) {
+  const result = await pool.query(
+    `select id from creative_job
+     where organization_id = $1 and kind = 'image' and input_json->>'briefId' = $2
+     order by created_at desc limit 1`,
+    [organizationId, briefId],
+  );
+  const id = result.rows[0]?.id;
+  return id ? loadImageJob(organizationId, String(id)) : null;
 }
 
 export async function loadImageJob(organizationId: string, jobId: string) {

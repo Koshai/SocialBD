@@ -1,4 +1,4 @@
-import { loadImageJob } from "@socialbd/db";
+import { loadImageJob, usdFromMicro } from "@socialbd/db";
 import { NextResponse } from "next/server";
 
 import { requireBrandKitReader } from "@/lib/brand-kit-auth";
@@ -17,8 +17,8 @@ export async function GET(_request: Request, context: RouteContext) {
       id: String(loaded.job.id),
       state: String(loaded.job.state),
       errorCode: loaded.job.error_code == null ? null : String(loaded.job.error_code),
-      quoteMicroUnits: String(loaded.job.quote_micro_units),
-      settledMicroUnits: loaded.job.settled_micro_units == null ? null : String(loaded.job.settled_micro_units),
+      estimatedUsd: usdFromMicro(String(loaded.job.quote_micro_units)),
+      actualUsd: usdFromMicro(loaded.job.settled_micro_units == null ? null : String(loaded.job.settled_micro_units)),
     },
     scene: scene
       ? {

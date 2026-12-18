@@ -367,6 +367,7 @@ export const en = {
     estimate: "Estimate",
     confirm: "Confirm generation",
     quote: "Estimated cost",
+    actual: "Actual cost",
     waiting: "Waiting for the image provider.",
     crop: "1.91:1 is generated as 16:9 and cropped later. It is not stretched.",
     preview: "Generated scene",

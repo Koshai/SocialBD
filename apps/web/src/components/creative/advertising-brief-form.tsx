@@ -43,14 +43,20 @@ function ImageGeneration({ briefId, aspectRatio }: { briefId: string; aspectRati
   const [jobId, setJobId] = useState<string | null>(null);
   const [jobState, setJobState] = useState<string | null>(null);
   const [errorCode, setErrorCode] = useState<string | null>(null);
+  const [providerHttpStatus, setProviderHttpStatus] = useState<number | null>(null);
+  const [providerErrorCode, setProviderErrorCode] = useState<string | null>(null);
+  const [providerFailureReason, setProviderFailureReason] = useState<string | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [key] = useState(() => crypto.randomUUID());
 
-  function applyJob(body: { job?: { id?: string; state?: string; errorCode?: string | null; estimatedUsd?: string | null; actualUsd?: string | null } | null; scene?: { previewUrl?: string | null } | null }) {
+  function applyJob(body: { job?: { id?: string; state?: string; errorCode?: string | null; estimatedUsd?: string | null; actualUsd?: string | null; providerHttpStatus?: number | null; providerErrorCode?: string | null; providerFailureReason?: string | null } | null; scene?: { previewUrl?: string | null } | null }) {
     setJobId(body.job?.id ?? null);
     setJobState(body.job?.state ?? null);
     setErrorCode(body.job?.errorCode ?? null);
+    setProviderHttpStatus(body.job?.providerHttpStatus ?? null);
+    setProviderErrorCode(body.job?.providerErrorCode ?? null);
+    setProviderFailureReason(body.job?.providerFailureReason ?? null);
     setEstimatedUsd(body.job?.estimatedUsd ?? null);
     setActualUsd(body.job?.actualUsd ?? null);
     setPreviewUrl(body.scene?.previewUrl ?? null);
@@ -116,8 +122,9 @@ function ImageGeneration({ briefId, aspectRatio }: { briefId: string; aspectRati
         </p>
       ) : null}
       {quote ? <Button type="button" onClick={() => void confirm()}>{t("brief.confirm")}</Button> : null}
-      {jobState ? <p role="status" className="text-sm">{jobState === "reserved" || jobState === "queued" || jobState === "running" || jobState === "provider_pending" ? t("brief.waiting") : jobState}{actualUsd ? ` ${t("brief.actual")}: ${actualUsd}` : ""}</p> : null}
-      {errorCode ? <p role="alert" className="text-sm text-red-600">{errorCode}</p> : null}
+      {jobState && !["failed", "submission_unknown"].includes(jobState) ? <p role="status" className="text-sm">{["reserved", "queued", "running", "provider_pending"].includes(jobState) ? t("brief.waiting") : t("brief.ready")}{actualUsd ? ` ${t("brief.actual")}: ${actualUsd}` : ""}</p> : null}
+      {jobState === "submission_unknown" ? <p role="alert" className="text-sm text-red-600">{t("brief.unknownFailure")}{providerHttpStatus ? ` HTTP ${providerHttpStatus}.` : ""}{providerErrorCode ? ` ${providerErrorCode}.` : ""}{providerFailureReason ? ` ${providerFailureReason}.` : ""}</p> : null}
+      {jobState === "failed" ? <p role="alert" className="text-sm text-red-600">{t("brief.failed")}{errorCode ? ` ${errorCode}.` : ""}</p> : null}
       {error ? <p role="alert" className="text-sm text-red-600">{error}</p> : null}
       {previewUrl ? <img src={previewUrl} alt={t("brief.preview")} className="max-h-80 rounded-lg border border-border" /> : null}
     </div>

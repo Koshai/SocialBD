@@ -85,7 +85,9 @@ export function MobileNav({ agentsEnabled = false }: MobileNavProps) {
                       ].join(" ")}
                     >
                       <span className="block text-sm font-medium">{t(item.labelKey)}</span>
-                      <span className="mt-0.5 block text-xs text-muted">{t(item.descriptionKey)}</span>
+                      {item.href === "/dashboard/briefs" ? null : (
+                        <span className="mt-0.5 block text-xs text-muted">{t(item.descriptionKey)}</span>
+                      )}
                     </Link>
                   </li>
                 );

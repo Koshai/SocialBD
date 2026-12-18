@@ -20,6 +20,12 @@ export const dashboardNavRoutes: DashboardNavRoute[] = [
     shortLabelKey: "nav.ideasShort",
   },
   {
+    href: "/dashboard/briefs",
+    labelKey: "nav.briefs",
+    descriptionKey: "nav.briefsDesc",
+    shortLabelKey: "nav.briefsShort",
+  },
+  {
     href: "/dashboard/composer",
     labelKey: "nav.composer",
     descriptionKey: "nav.composerDesc",

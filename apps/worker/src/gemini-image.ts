@@ -6,12 +6,14 @@ import {
   GEMINI_IMAGE_ENDPOINT,
   IMAGE_PROVIDER,
   loadImageJob,
+  normalizeGeminiUsage,
   PINNED_IMAGE_MODEL,
+  sanitizeProviderDiagnostic,
   releaseUnsubmittedImageJob,
   readOrganizationMedia,
   getWorkspaceGalleryImage,
   removeUnassociatedMedia,
-  storeGeneratedPng,
+  storeGeneratedImage,
   type ImageRequest,
 } from "@socialbd/db";
 
@@ -24,7 +26,7 @@ type Usage = {
 };
 
 type Stash =
-  | { kind: "image"; png: Buffer; usage: Usage; responseId: string }
+  | { kind: "image"; png: Buffer; mimeType: string; usage: Usage; responseId: string }
   | { kind: "moderation"; usage: Usage; responseId: string };
 
 const stash = new Map<string, Stash>();
@@ -81,6 +83,28 @@ export async function executeImageGeneration(input: {
     provider: {
       async submit() {
         called = true;
+        if (endpoint.hostname === "generativelanguage.googleapis.com") {
+          try {
+            const metadata = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${PINNED_IMAGE_MODEL}`, {
+              headers: { "x-goog-api-key": input.apiKey ?? "" },
+            });
+            if (!metadata.ok) {
+              return {
+                unknown: true as const,
+                diagnostic: sanitizeProviderDiagnostic({
+                  httpStatus: metadata.status,
+                  errorCode: "model_unavailable",
+                  reason: "model_metadata",
+                }),
+              };
+            }
+          } catch {
+            return {
+              unknown: true as const,
+              diagnostic: sanitizeProviderDiagnostic({ reason: "model_metadata_transport" }),
+            };
+          }
+        }
         const parts: Array<Record<string, unknown>> = [{ text: request.prompt }];
         for (const imageId of [request.productGalleryImageId, request.referenceGalleryImageId]) {
           if (!imageId) continue;
@@ -107,29 +131,69 @@ export async function executeImageGeneration(input: {
             body: JSON.stringify(body),
           });
         } catch {
-          return { unknown: true as const };
+          return {
+            unknown: true as const,
+            diagnostic: sanitizeProviderDiagnostic({ reason: "transport_error" }),
+          };
         }
-        if (!response.ok) return { unknown: true as const };
+        const requestId = response.headers.get("x-goog-request-id") ?? response.headers.get("x-request-id");
+        if (!response.ok) {
+          let errorCode: string | null = null;
+          try {
+            const failure = await response.json() as { error?: { status?: string } };
+            errorCode = failure.error?.status ?? null;
+          } catch {
+            errorCode = null;
+          }
+          return {
+            unknown: true as const,
+            diagnostic: sanitizeProviderDiagnostic({
+              httpStatus: response.status,
+              errorCode,
+              reason: "provider_http",
+              requestId,
+            }),
+          };
+        }
         const payload = (await response.json()) as {
           responseId?: string;
           promptFeedback?: { blockReason?: string };
-          usageMetadata?: Usage;
+          usageMetadata?: Usage & { promptTokenCount?: number; candidatesTokenCount?: number };
           candidates?: Array<{ content?: { parts?: Array<{ inlineData?: { data?: string; mimeType?: string } }> } }>;
         };
-        const responseId = payload.responseId?.trim() ?? "";
-        const usage = payload.usageMetadata;
-        if (!responseId || !usage?.promptTokensDetails) return { unknown: true as const };
+        const responseId = payload.responseId?.trim() || requestId || "";
+        const usage = normalizeGeminiUsage(payload.usageMetadata);
+        if (!responseId || !usage) {
+          return {
+            unknown: true as const,
+            diagnostic: sanitizeProviderDiagnostic({
+              httpStatus: response.status,
+              reason: usage ? "missing_request_id" : "missing_usage",
+              requestId: responseId || requestId,
+            }),
+          };
+        }
         if (payload.promptFeedback?.blockReason) {
           stash.set(input.jobId, { kind: "moderation", usage, responseId });
           return { providerJobId: responseId };
         }
         const encoded = payload.candidates?.[0]?.content?.parts?.find((part) => part.inlineData?.data)?.inlineData;
-        if (!encoded?.data || encoded.mimeType !== "image/png" || !usage.candidatesTokensDetails) {
-          return { unknown: true as const };
+        const mimeType = encoded?.mimeType ?? "";
+        if (!encoded?.data || !["image/png", "image/jpeg", "image/webp", "image/gif"].includes(mimeType) || !usage.candidatesTokensDetails) {
+          return {
+            unknown: true as const,
+            diagnostic: sanitizeProviderDiagnostic({
+              httpStatus: response.status,
+              errorCode: mimeType || "missing_image",
+              reason: encoded?.data ? "unsupported_mime" : "missing_image",
+              requestId: responseId,
+            }),
+          };
         }
         stash.set(input.jobId, {
           kind: "image",
           png: Buffer.from(encoded.data, "base64"),
+          mimeType,
           usage,
           responseId,
         });
@@ -156,9 +220,10 @@ export async function executeImageGeneration(input: {
     }
     let saved: { relativePath: string; mimeType: string; width: number; height: number } | null = null;
     try {
-      saved = await storeGeneratedPng({
+      saved = await storeGeneratedImage({
         organizationId: input.organizationId,
-        png: stored.png,
+        bytes: stored.png,
+        mimeType: stored.kind === "image" ? stored.mimeType : "image/png",
         providerAspect: request.providerAspect,
       });
       const finished = await finishImageProviderResult({

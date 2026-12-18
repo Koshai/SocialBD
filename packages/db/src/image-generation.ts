@@ -386,12 +386,44 @@ export async function finishImageProviderResult(input: {
   }
 }
 
-export async function storeGeneratedPng(input: {
+const GENERATED_MIME = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
+
+export function normalizeGeminiUsage(raw: {
+  promptTokenCount?: number;
+  candidatesTokenCount?: number;
+  thoughtsTokenCount?: number;
+  promptTokensDetails?: GeminiTokenDetail[];
+  candidatesTokensDetails?: GeminiTokenDetail[];
+} | null | undefined) {
+  if (!raw) return null;
+  const promptTokensDetails = raw.promptTokensDetails?.length
+    ? raw.promptTokensDetails
+    : raw.promptTokenCount == null
+      ? null
+      : [{ modality: "TEXT", tokenCount: raw.promptTokenCount }];
+  if (!promptTokensDetails) return null;
+  const candidatesTokensDetails = raw.candidatesTokensDetails?.length
+    ? raw.candidatesTokensDetails
+    : raw.candidatesTokenCount == null
+      ? []
+      : [{ modality: "IMAGE", tokenCount: raw.candidatesTokenCount }];
+  return {
+    promptTokensDetails,
+    candidatesTokensDetails,
+    thoughtsTokenCount: raw.thoughtsTokenCount,
+  };
+}
+
+export async function storeGeneratedImage(input: {
   organizationId: string;
-  png: Buffer;
+  bytes: Buffer;
+  mimeType: string;
   providerAspect: string;
 }) {
-  const validated = await validateImageBytes(input.png, "image/png");
+  if (!GENERATED_MIME.has(input.mimeType)) {
+    throw new ImageGenerationError("Generated image type is not supported.", 422);
+  }
+  const validated = await validateImageBytes(input.bytes, input.mimeType);
   assertGeneratedFrame({
     width: validated.width,
     height: validated.height,
@@ -399,8 +431,8 @@ export async function storeGeneratedPng(input: {
   });
   const saved = await saveOrganizationMedia({
     organizationId: input.organizationId,
-    buffer: input.png,
-    mimeType: "image/png",
+    buffer: input.bytes,
+    mimeType: input.mimeType,
   });
   return { ...saved, width: validated.width, height: validated.height };
 }

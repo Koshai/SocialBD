@@ -283,7 +283,6 @@ export function IdeaGalleryPicker({ selected, onSelect, disabled, mode = "full" 
 
       {tab === "workspace" ? (
         <>
-          {workspaceOnly ? null : (
           <div className="space-y-3 rounded-lg border border-dashed border-border p-3">
             <div>
               <p className="text-sm font-medium">{t("ideas.galleryUploadTitle")}</p>
@@ -325,7 +324,6 @@ export function IdeaGalleryPicker({ selected, onSelect, disabled, mode = "full" 
               </p>
             </div>
           </div>
-          )}
 
           <label className="block space-y-1 text-sm">
             <span className="font-medium">{t("ideas.gallerySearchLabel")}</span>

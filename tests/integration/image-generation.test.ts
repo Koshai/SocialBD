@@ -16,6 +16,7 @@ import {
   estimateImageGeneration,
   imageAspectPlan,
   loadImageJob,
+  normalizeGeminiUsage,
   quoteImageMicroUnits,
   saveOrganizationMedia,
   scenePrompt,
@@ -64,6 +65,15 @@ describe("image generation adapter", () => {
       ],
       thoughtsTokenCount: 20,
     })).toBe(35745);
+    expect(normalizeGeminiUsage({
+      promptTokenCount: 10,
+      candidatesTokenCount: 1120,
+      thoughtsTokenCount: 4,
+    })).toMatchObject({
+      promptTokensDetails: [{ modality: "TEXT", tokenCount: 10 }],
+      candidatesTokensDetails: [{ modality: "IMAGE", tokenCount: 1120 }],
+      thoughtsTokenCount: 4,
+    });
     const prompt = scenePrompt({
       productName: "মধু",
       description: "Mustard-flower honey.",
@@ -380,6 +390,73 @@ describe("image generation adapter", () => {
       [[memberKey, staleKey]],
     );
     expect(jobs.rows[0]?.n).toBe(0);
+    await pool.end();
+  });
+
+  it("records a provider HTTP failure without a second submission", async () => {
+    const bytes = await png(16, 16);
+    const saved = await saveOrganizationMedia({ organizationId: "cs01-org-a", buffer: bytes, mimeType: "image/png" });
+    const pool = new Pool({ connectionString: env.DATABASE_URL });
+    await pool.query(
+      `insert into workspace_gallery_image (
+         id, organization_id, uploaded_by_user_id, name, category, media_path, media_mime_type, created_at
+       ) values ('img03-gallery-http', 'cs01-org-a', 'cs01-user-owner-a', 'IMG03 http', 'product', $1, 'image/png', now())
+       on conflict (id) do update set media_path = excluded.media_path`,
+      [saved.relativePath],
+    );
+    const brief = await createCreativeBrief({
+      organizationId: "cs01-org-a",
+      userId: "cs01-user-owner-a",
+      productName: "মধু",
+      aspectRatio: "1:1",
+      language: "en",
+      visualStyle: "clean",
+      productGalleryImageId: "img03-gallery-http",
+    });
+    let calls = 0;
+    const server = await listen((_request, response) => {
+      calls += 1;
+      response.writeHead(404, { "content-type": "application/json", "x-goog-request-id": "req-404" });
+      response.end(JSON.stringify({ error: { status: "NOT_FOUND" } }));
+    });
+    const quote = await estimateImageGeneration("cs01-org-a", brief.id);
+    const created = await confirmImageGeneration({
+      organizationId: "cs01-org-a",
+      briefId: brief.id,
+      userId: "cs01-user-owner-a",
+      role: "owner",
+      idempotencyKey: randomUUID(),
+      quoteMicroUnits: quote.quoteMicroUnits,
+      quoteId: quote.quoteId,
+    });
+    await executeImageGeneration({
+      organizationId: "cs01-org-a",
+      jobId: created.job.id,
+      apiKey: "stub-key",
+      endpoint: server.url,
+    });
+    await executeImageGeneration({
+      organizationId: "cs01-org-a",
+      jobId: created.job.id,
+      apiKey: "stub-key",
+      endpoint: server.url,
+    });
+    await server.close();
+    expect(calls).toBe(1);
+    const row = await pool.query(
+      `select state, error_code, provider_http_status, provider_error_code, provider_failure_reason, provider_request_id, r.status
+       from creative_job j join creative_usage_reservation r on r.job_id = j.id where j.id = $1`,
+      [created.job.id],
+    );
+    expect(row.rows[0]).toMatchObject({
+      state: "submission_unknown",
+      error_code: "submission_unknown",
+      provider_http_status: 404,
+      provider_error_code: "NOT_FOUND",
+      provider_failure_reason: "provider_http",
+      provider_request_id: "req-404",
+      status: "reserved",
+    });
     await pool.end();
   });
 });

@@ -303,12 +303,42 @@ export async function beginCreativeAttempt(organizationId: string, jobId: string
   }
 }
 
+export type ProviderDiagnostic = {
+  httpStatus: number | null;
+  errorCode: string | null;
+  reason: string | null;
+  requestId: string | null;
+};
+
+export function sanitizeProviderDiagnostic(input: {
+  httpStatus?: number | null;
+  errorCode?: string | null;
+  reason?: string | null;
+  requestId?: string | null;
+}): ProviderDiagnostic {
+  const status = Number.isInteger(input.httpStatus) && (input.httpStatus as number) >= 100 && (input.httpStatus as number) <= 599
+    ? input.httpStatus as number
+    : null;
+  const clean = (value: string | null | undefined, max: number) => {
+    if (!value) return null;
+    const text = value.replace(/[^A-Za-z0-9_.: -]/g, "").slice(0, max).trim();
+    return text || null;
+  };
+  return {
+    httpStatus: status,
+    errorCode: clean(input.errorCode, 64),
+    reason: clean(input.reason, 120),
+    requestId: clean(input.requestId, 80),
+  };
+}
+
 export async function recordCreativeSubmission(input: {
   organizationId: string;
   jobId: string;
   attemptId: string;
   providerJobId?: string | null;
   unknown?: boolean;
+  diagnostic?: ProviderDiagnostic | null;
 }) {
   const client = await pool.connect();
   try {
@@ -332,11 +362,14 @@ export async function recordCreativeSubmission(input: {
       return { resubmitted: false };
     }
     if (input.unknown || !input.providerJobId) {
+      const diagnostic = input.diagnostic ?? { httpStatus: null, errorCode: null, reason: null, requestId: null };
       const updated = await client.query(
-        `update creative_job set state = 'submission_unknown', error_code = 'submission_unknown', updated_at = now()
+        `update creative_job set state = 'submission_unknown', error_code = 'submission_unknown',
+           provider_http_status = $3, provider_error_code = $4, provider_failure_reason = $5,
+           provider_request_id = $6, updated_at = now()
          where id = $1 and organization_id = $2 and state = 'running'
          returning id`,
-        [input.jobId, input.organizationId],
+        [input.jobId, input.organizationId, diagnostic.httpStatus, diagnostic.errorCode, diagnostic.reason, diagnostic.requestId],
       );
       if (!updated.rows[0]) {
         await client.query("commit");

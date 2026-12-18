@@ -5,6 +5,7 @@ import {
   listPendingCreativeEnqueueIntents,
   markCreativeJobQueued,
   recordCreativeSubmission,
+  type ProviderDiagnostic,
   renewCreativeAttemptLease,
   type CreativeJobRow,
   type CreativeKind,
@@ -13,7 +14,7 @@ import {
 export const CREATIVE_LEASE_RENEW_MS = 30_000;
 export const CREATIVE_SUBMISSION_TIMEOUT_MS = 10 * 60_000;
 
-export type CreativeSubmitResult = { providerJobId: string } | { unknown: true };
+export type CreativeSubmitResult = { providerJobId: string } | { unknown: true; diagnostic?: ProviderDiagnostic };
 
 export interface CreativeProvider {
   submit(job: CreativeJobRow): Promise<CreativeSubmitResult>;
@@ -86,12 +87,14 @@ export async function runCreativeSubmission(input: {
     }
     if (input.signal?.aborted) return { submitted: false as const };
     const providerJobId = "providerJobId" in result ? result.providerJobId : "";
+    const diagnostic = "diagnostic" in result ? result.diagnostic : null;
     await recordCreativeSubmission({
       organizationId: input.organizationId,
       jobId: input.jobId,
       attemptId: started.attemptId,
       providerJobId,
       unknown: !providerJobId,
+      diagnostic,
     });
     return { submitted: Boolean(providerJobId) };
   } finally {

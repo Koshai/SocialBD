@@ -472,6 +472,6 @@ describe("creative generation foundation", () => {
     expect(enabled.message).toContain("Creative provider is unavailable");
     const named = creativeConsumersReady({ CREATIVE_GENERATION_ENABLED: "true", CREATIVE_PROVIDER: "gemini" });
     expect(named.ready).toBe(false);
-    expect(named.message).toContain("not implemented");
+    expect(named.message).toContain("not approved");
   });
 });

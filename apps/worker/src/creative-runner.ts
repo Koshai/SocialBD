@@ -1,6 +1,7 @@
 import {
   beginCreativeAttempt,
   CREATIVE_ATTEMPT_LEASE_MS,
+  creativeImageReady,
   listPendingCreativeEnqueueIntents,
   markCreativeJobQueued,
   recordCreativeSubmission,
@@ -103,20 +104,7 @@ export function creativeQueueJobId(jobId: string) {
 }
 
 export function creativeConsumersReady(env: NodeJS.ProcessEnv) {
-  if (env.CREATIVE_GENERATION_ENABLED !== "true") {
-    return { ready: false as const, message: "Creative generation is disabled." };
-  }
-  const provider = env.CREATIVE_PROVIDER?.trim();
-  if (!provider) {
-    return {
-      ready: false as const,
-      message: "Creative provider is unavailable. Creative consumers were not started.",
-    };
-  }
-  return {
-    ready: false as const,
-    message: `Creative provider "${provider}" is not implemented. Creative consumers were not started.`,
-  };
+  return creativeImageReady(env);
 }
 
 type CreativeQueue = {

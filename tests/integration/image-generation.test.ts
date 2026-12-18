@@ -81,7 +81,7 @@ describe("image generation adapter", () => {
       CREATIVE_IMAGE_PROVIDER_BOUND: "true",
       CREATIVE_IMAGE_MODEL: "gemini-nano-banana-2.1",
       GEMINI_API_KEY: "server-key",
-    }).ready).toBe(false);
+    }).ready).toBe(true);
     expect(imageProviderBinding({
       CREATIVE_GENERATION_ENABLED: "true",
       CREATIVE_PROVIDER: "gemini",

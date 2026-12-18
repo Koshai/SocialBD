@@ -27,4 +27,19 @@ describe("image generation route authorization", () => {
     );
     expect(response.status).toBe(403);
   });
+
+  it("rejects an owner confirmation while generation is disabled", async () => {
+    actor.userId = "cs01-user-owner-a";
+    const response = await PUT(
+      new Request("http://127.0.0.1/api/briefs/brief/image", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ idempotencyKey: "owner-key", quoteMicroUnits: 35520, quoteId: "quote" }),
+      }),
+      { params: Promise.resolve({ briefId: "not-used" }) },
+    );
+    expect(response.status).toBe(403);
+    const body = await response.json() as { error?: string };
+    expect(body.error).toContain("disabled");
+  });
 });

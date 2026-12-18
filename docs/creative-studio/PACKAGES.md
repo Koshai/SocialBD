@@ -73,6 +73,7 @@ IMG and VID can be sequenced by the owner after CS-02. They should not be built 
 
 - **Purpose:** SVG plus Sharp overlays logo, copy, and CTA on the scene.
 - **Depends:** IMG-01. Can be tested without IMG-03 by using fixture scenes.
+- **Designated scene input:** `docs/creative-studio/img-03-live-r1/generated-scene.jpg`, the IMG-03-LIVE-R1 photograph. IMG-04 is not started. Do not generate another image for this input.
 - **Contract:** Given fixture scene, fixture logo, and fixture text, output PNG hash is stable. Bangla text uses the approved font file. Logo pixel block matches the fixture logo, not a regenerated drawing.
 - **Visual:** Pixel hash of the fixture. That is a regression baseline only if the owner approves those hashes.
 
